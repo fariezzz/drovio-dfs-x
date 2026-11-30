@@ -84,7 +84,7 @@ export default function InteractiveVideoTrimmer({
   useEffect(() => {
     let isCancelled = false;
 
-    // Jika mediaUrl adalah Object URL (unggah lokal file) atau file lokal yang langsung didukung browser
+    // Langsung pakai URL bila berupa blob atau data lokal.
     if (mediaUrl.startsWith('blob:') || mediaUrl.startsWith('data:')) {
       setStreamSrc(mediaUrl);
       setIsLoadingStream(false);
@@ -186,7 +186,7 @@ export default function InteractiveVideoTrimmer({
       videoRef.current.pause();
       setIsPlaying(false);
     } else {
-      // Jika posisi playhead sudah di akhir atau di luar batas, reset ke titik awal potongan
+      // Reset playhead ke awal potongan bila sudah di luar batas.
       let startFrom = currentTime;
       if (currentTime >= safeEnd - 0.2 || currentTime < safeStart) {
         startFrom = safeStart;
@@ -201,17 +201,7 @@ export default function InteractiveVideoTrimmer({
     }
   }, [isPlaying, currentTime, safeStart, safeEnd]);
 
-  // Penjagaan Rentang Waktu Pemutaran (Hentikan atau Ulang saat Mencapai Titik Akhir)
-  // BUG 2026-11-02: effect ini dulu dependensinya hanya
-  // [isLoop, safeStart, safeEnd]. Saat pertama render, streamSrc masih
-  // null sehingga elemen <video> belum ada (videoRef.current === null)
-  // dan effect langsung return tanpa memasang listener. Ketika streamSrc
-  // kemudian terisi dan <video> muncul, effect TIDAK jalan ulang karena
-  // dependensinya tidak berubah — jadi 'timeupdate' tidak pernah
-  // terpasang, currentTime tidak pernah naik dari 00:00.0, dan playhead
-  // tidak pernah bergerak, meski videonya sendiri sebenarnya diputar
-  // (tombolnya sudah berubah jadi pause). streamSrc ditambahkan ke
-  // dependensi supaya listener dipasang tepat setelah <video> muncul.
+  // Jaga rentang pemutaran video dan pasang ulang listener saat streamSrc siap.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -263,7 +253,7 @@ export default function InteractiveVideoTrimmer({
     };
   }, [streamSrc, isLoop, safeStart, safeEnd]);
 
-  // Pastikan posisi playhead selalu berada di dalam batas potongan saat handle digeser
+  // Jaga playhead tetap di dalam batas potongan saat handle digeser.
   useEffect(() => {
     if (currentTime < safeStart || currentTime > safeEnd) {
       seekVideoTo(safeStart);
@@ -279,7 +269,7 @@ export default function InteractiveVideoTrimmer({
     e.stopPropagation();
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
 
-    // Jeda pemutaran video saat menggeser handle agar pengguna dapat melihat frame dengan tepat
+    // Jeda video saat handle digeser agar frame terlihat tepat.
     if (isPlaying && videoRef.current) {
       videoRef.current.pause();
       setIsPlaying(false);
@@ -518,15 +508,7 @@ export default function InteractiveVideoTrimmer({
             onPointerDown={(e) => handlePointerDown(e, 'middle')}
           />
 
-          {/* Jarum Playhead Putih Bergerak — dipindah ke level track, bukan
-              di dalam kotak seleksi. Sebelumnya playhead di 0% tepat
-              menumpuk di bawah handle kiri (handle z-30, playhead z-20)
-              sehingga di posisi awal garisnya tidak kelihatan sama
-              sekali; dan karena currentTime stuck di 0, garis itu tidak
-              pernah bergerak dari sana. Sekarang posisinya absolut
-              terhadap track penuh dan z-40 (di atas handle), jadi garis
-              tetap terlihat di bibir kiri/kanan trim, dan
-              pointer-events-none supaya drag handle tetap bisa diklik. */}
+          {/* Jarum playhead di level track (z-40) agar tetap terlihat di atas handle */}
           <div
             className="absolute top-0 bottom-0 w-[3px] -ml-[1px] bg-white shadow-[0_0_8px_rgba(255,255,255,0.9)] pointer-events-none z-40"
             style={{

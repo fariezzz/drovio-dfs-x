@@ -4,15 +4,10 @@ import { execSync } from 'child_process';
 
 export interface AppConfig {
   ytdlpPath: string;
-  // PO token provider (BGUtil, 2026-11-02): direktori plugin yt-dlp dan
-  // URL server token lokal. Keduanya opsional — kalau tidak ada, Drovio
-  // diam-diam kembali ke jalur tanpa PO token (lalu fallback Android).
+  // Direktori plugin yt-dlp dan URL server PO token lokal (opsional).
   potPluginDir: string;
   potBaseUrl: string;
-  // Opsional, default false: hanya aktifkan di lingkungan yang akses
-  // internetnya lewat proxy MITM dengan CA yang tidak dipercaya bundle
-  // sertifikat bawaan yt-dlp (mis. VM ini). Di PC/lokal biasa biarkan
-  // false agar verifikasi sertifikat TLS yt-dlp tetap aktif.
+  // Lewati verifikasi TLS yt-dlp hanya untuk proxy MITM (default false).
   ytdlpNoCheckCertificates: boolean;
   ffmpegPath: string;
   downloadDir: string;
@@ -147,9 +142,7 @@ export function getConfig(): AppConfig {
 
   cachedConfigInstance = {
     ytdlpPath: ytdlp,
-    // Default: ~/workspace/bgutil-plugins kalau Drovio jalan dari
-    // ~/workspace/drovio. Di PC tanpa BGUtil, folder ini tidak ada dan
-    // getPotArgs() akan mengembalikan [] (aman, tanpa error).
+    // Direktori default plugin BGUtil; diabaikan aman bila tidak ada.
     potPluginDir: process.env.BGUTIL_PLUGIN_DIR ||
       path.join(process.cwd(), '..', 'bgutil-plugins'),
     potBaseUrl: process.env.BGUTIL_BASE_URL || 'http://127.0.0.1:4416',

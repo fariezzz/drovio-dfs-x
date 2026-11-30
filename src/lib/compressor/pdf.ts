@@ -15,7 +15,7 @@ export async function compressPdf(
     updateMetadata: false,
   });
 
-  // 1. Bersihkan metadata dokumen jika diminta untuk privasi dan mengurangi ukuran
+  // 1. Bersihkan metadata dokumen untuk privasi dan penghematan ukuran.
   if (options.stripMetadata !== false) {
     try {
       doc.setTitle('');
@@ -44,9 +44,7 @@ export async function compressPdf(
         if (subtype === '/Image') {
           const filter = (anyObj.dict as any).get?.(PDFName.of('Filter'))?.toString();
 
-          // Jika gambar menggunakan kompresi DCT (JPEG). Filter bisa
-          // berupa string '/DCTDecode' atau array yang mengandungnya,
-          // jadi cek dengan includes, bukan persamaan persis.
+          // Cek DCTDecode via includes karena filter PDF bisa berupa string/array.
           if (filter && filter.includes('DCTDecode') && anyObj.contents && anyObj.contents.length > 5000) {
             try {
               const imageBuffer = Buffer.from(anyObj.contents);

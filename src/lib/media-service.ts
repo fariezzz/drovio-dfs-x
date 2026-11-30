@@ -64,7 +64,7 @@ export function translateErrorMessage(rawError: string): string {
     return 'Konten dilindungi oleh DRM atau enkripsi digital dan tidak dapat diunduh.';
   }
 
-  // Jika ringkas, gunakan langsung; jika terlalu panjang bersihkan baris log teknis
+  // Ambil baris ERROR utama bila pesan log teknis terlalu panjang.
   const lines = rawError.split('\n').filter(l => l.trim().startsWith('ERROR:'));
   if (lines.length > 0) {
     return lines[0].replace(/^ERROR:\s*/, '').trim();
@@ -73,7 +73,7 @@ export function translateErrorMessage(rawError: string): string {
   return 'Gagal memproses media. Pastikan tautan masih aktif dan dapat diakses publik.';
 }
 
-// Cache hasil pengecekan kesehatan sistem agar tidak berulang kali memanggil process CLI
+// Cache pengecekan kesehatan sistem agar tidak memanggil CLI berulang kali.
 let cachedHealthResult: { data: SystemHealth; timestamp: number } | null = null;
 
 // Dapatkan informasi kesehatan sistem dan dependensi
@@ -156,15 +156,7 @@ function estimateOptionSize(
   const duration: number | undefined =
     typeof info?.duration === 'number' && info.duration > 0 ? info.duration : undefined;
 
-  // 1. Cari ukuran audio yang BENAR-BENAR dipakai unduhan (ba).
-  // Perbaikan estimasi 2026-11-03: daftar formats dari yt-dlp sudah
-  // terurut menurut preferensi yt-dlp (naik), jadi format TERAKHIR
-  // yang cocok adalah pilihan yt-dlp sendiri — bukan yang terbesar.
-  // Dulu kode ini mengambil audio-only dengan filesize terbesar, yang
-  // belum tentu sama dengan ba yang dipilih yt-dlp saat unduh.
-  // Terverifikasi di video everscape: ba = 251 (opus, 4,54 MB), yaitu
-  // audio-only terakhir di daftar, dan itulah yang dipilih
-  // `bv*+ba` oleh yt-dlp.
+  // 1. Ambil audio-only terakhir sesuai urutan preferensi ba yt-dlp.
   let bestAudioBytes = 0;
   const audioOnlyFormats = formats.filter(
     (f) => f.acodec && f.acodec !== 'none' && (!f.vcodec || f.vcodec === 'none')
@@ -198,17 +190,7 @@ function estimateOptionSize(
     return undefined;
   }
 
-  // Jika tipe VIDEO (MP4)
-  // Perbaikan 2026-11-16: 'best' (Otomatis) dibatasi 1080p, sama
-  // seperti opsi tertinggi lain di UI. Sebelumnya best tanpa batas
-  // (null) sehingga pada video 4K estimasinya format 2160p, mis.
-  // Big Buck Bunny 4K 60fps: best ~689,17 MB lawan 1080p ~128,35 MB
-  // (5,4x), padahal angka itu jujur (yt-dlp memang mengunduh
-  // 401+251 = 722 MB). Selisih itu yang dilaporkan sebagai jomplang.
-  // Satu-satunya cara jujur menutup selisihnya adalah membatasi
-  // best ke 1080p di estimasi DAN di selector unduh (job-queue.ts),
-  // supaya estimasi dan hasil unduhan tetap sama. Video 4K kini
-  // diunduh maksimal 1080p lewat Otomatis.
+  // Jika tipe VIDEO (MP4), batasi best ke 1080p agar selaras dengan selector.
   const targetHeights: Record<string, number> = {
     best: 1080,
     '1080p': 1080,
@@ -217,31 +199,13 @@ function estimateOptionSize(
   };
   const targetH = targetHeights[optionId];
 
-  // Perbaikan estimasi 2026-11-03: kandidat video harus SAMA dengan
-  // format yang dipilih yt-dlp saat unduh (selector job-queue:
-  // bv*[height<=H]+ba/b[height<=H]; best dibatasi 1080 sejak
-  // perbaikan 2026-11-16, jadi best = 1080). Dulu kode ini
-  // mengambil format PERTAMA dengan tinggi terbesar <= target, yang
-  // untuk YouTube biasanya varian m3u8 H264 (bitrate tinggi, tanpa
-  // filesize, estimasi dari vbr jadi membengkak), sementara yt-dlp
-  // saat unduh mengambil format TERAKHIR di daftar yang sudah terurut
-  // preferensi — biasanya varian dash AV1 yang jauh lebih kecil.
-  // Itulah penyebab dua gejala yang dilaporkan pengguna: (1) estimasi
-  // tidak monoton (1080p 515 KB < 720p 861 KB), dan (2) estimasi jauh
-  // di atas ukuran unduhan sebenarnya (Best 3,14 MB vs 1,81 MB,
-  // 720p 861 KB vs 349 KB pada video klip yang sama).
-  // Terverifikasi di video everscape melawan `yt-dlp -J -f`:
-  // best/1080p -> 616 (vp9 Premium) + 251, 720p -> 398 (AV1) + 251,
-  // 480p -> 397 (AV1) + 251 — ketiganya adalah video-only TERAKHIR
-  // dengan tinggi <= target di daftar formats, dan audio TERAKHIR.
+  // Pilih format terakhir <= targetH agar cocok dengan preferensi yt-dlp.
   let candidateVideo: any = null;
   const videoStreams = formats.filter((f) => f.vcodec && f.vcodec !== 'none');
   const videoOnlyStreams = videoStreams.filter((f) => !f.acodec || f.acodec === 'none');
   const progressiveStreams = videoStreams.filter((f) => f.acodec && f.acodec !== 'none');
 
-  // Semua opsi kini berbatas tinggi (best = 1080, lihat di atas),
-  // jadi kandidatnya selalu video-only terakhir <= target, dengan
-  // fallback progresif terakhir <= target (selector b[height<=H]).
+  // Utamakan video-only terakhir <= targetH, lalu fallback ke progresif.
   const matchingVideoOnly = videoOnlyStreams.filter((f) => (f.height || 0) <= targetH);
   if (matchingVideoOnly.length > 0) {
     candidateVideo = matchingVideoOnly[matchingVideoOnly.length - 1];
@@ -250,35 +214,14 @@ function estimateOptionSize(
     if (matchingProgressive.length > 0) {
       candidateVideo = matchingProgressive[matchingProgressive.length - 1];
     } else if (videoStreams.length > 0) {
-      // Tidak ada format <= target: unduhan akan gagal dengan jujur
-      // (batas keras P1), tapi tampilkan estimasi stream terkecil
-      // seperti dulu supaya UI tidak kosong mendadak.
+      // Tampilkan estimasi stream terkecil bila tidak ada format <= targetH.
       candidateVideo = videoStreams.reduce((prev, curr) =>
         (curr.height || 0) < (prev.height || 0) ? curr : prev
       );
     }
   }
 
-  // Perbaikan estimasi 2026-11-06: kalau kandidat di atas tidak punya
-  // ukuran file pasti (filesize/filesize_approx), jangan hitung dari
-  // vbr x durasi. vbr untuk format m3u8/HLS adalah bitrate puncak,
-  // bukan rata-rata, dan terbukti membengkak sekitar 2x: di everscape,
-  // kandidat 1080p adalah 616 (vp9 Premium, vbr 4849 kbps, tanpa
-  // filesize), estimasi vbr-nya 171.833.384 byte, sementara unduhan
-  // 616+251 yang sebenarnya diukur langsung adalah 86.488.891 byte
-  // (video 78,09 MiB + audio 4,33 MiB), jadi estimasi vbr hampir
-  // 2x ukuran aslinya. Sebagai gantinya, pakai format TERAKHIR dengan
-  // ukuran file pasti pada tinggi yang sama (atau <= target), supaya
-  // estimasi berasal dari ukuran yang terukur, bukan tebakan bitrate
-  // puncak. Di everscape itu 399 (AV1 1080p, 29.235.076 byte), jadi
-  // estimasi 1080p menjadi ~32,21 MB, bukan ~163,87 MB. Catatan jujur:
-  // angka baru ini adalah ukuran stream 1080p normal yang terukur,
-  // bukan ukuran stream Premium yang diunduh yt-dlp; unduhan Premium
-  // yang sebenarnya bisa lebih besar dari estimasi ini (di everscape
-  // 86,49 MB vs estimasi 33,77 MB). Estimasi ini dipilih karena lebih
-  // bisa dibandingkan antar kualitas daripada tebakan bitrate puncak,
-  // sesuai permintaan pengguna. Kalau tidak ada format berukuran pasti
-  // sama sekali, tetap pakai jalur vbr di bawah sebagai jalan terakhir.
+  // Utamakan format ber-filesize pasti daripada tebakan puncak bitrate vbr.
   if (candidateVideo && !(candidateVideo.filesize || candidateVideo.filesize_approx)) {
     const pool = videoOnlyStreams.filter((f) => (f.height || 0) <= targetH);
     const exactPool = pool.filter((f) => f.filesize || f.filesize_approx);
@@ -309,18 +252,13 @@ function estimateOptionSize(
     if (optionId === 'best' || optionId === '1080p') {
       return formatBytes(singleFileSize);
     }
-    // P3: HAPUS pengali mentah 0,65x (720p) dan 0,35x (480p) dari sebelumnya.
-    // Angka itu tebakan yang disajikan seolah hasil ukur. Untuk 720p/480p
-    // pada file tunggal, biarkan jatuh ke estimasi berbasis durasi di
-    // bawah (tetap diberi tanda ~), bukan pengali file asli.
+    // Biarkan 720p/480p file tunggal jatuh ke estimasi berbasis durasi.
   }
 
   // Estimasi durasi standar jika bitrate stream spesifik tidak ada
   if (duration) {
     const defaultBitrateMap: Record<string, number> = {
-      // best = 1080 sejak perbaikan 2026-11-16, jadi bitrate
-      // cadangannya disamakan dengan 1080p supaya tidak jomplang
-      // di jalur estimasi durasi ini juga.
+      // Samakan bitrate cadangan best dengan 1080p.
       best: 3800,
       '1080p': 3800,
       '720p': 2000,
@@ -339,10 +277,7 @@ export async function inspectMedia(rawUrl: string): Promise<MediaPreview> {
   return inspectMediaAttempt(rawUrl, false);
 }
 
-// Apakah info yt-dlp punya format media yang bisa diunduh (bukan hanya
-// storyboard)? Client web yang kena bot-check mengembalikan JSON tanpa
-// format media sama sekali, atau gagal dengan 'Requested format is not
-// available' — keduanya harus memicu fallback Android, bukan sukses palsu.
+// Cek apakah info yt-dlp memiliki format media nyata selain storyboard.
 function hasMediaFormat(info: any): boolean {
   const formats: any[] = Array.isArray(info?.formats) ? info.formats : [];
   return formats.some((f) =>
@@ -391,35 +326,18 @@ async function inspectMediaAttempt(rawUrl: string, useAndroid: boolean): Promise
       '--socket-timeout', '20',
     ];
 
-    // YouTube fallback (2026-11-02): client web dari IP VM ini kena
-    // bot-check YouTube — player API web mengembalikan tanpa format media
-    // sama sekali. Client Android masih mengembalikan format 18 (360p),
-    // jadi itu satu-satunya jalur tanpa login/cookies saat ini. Hanya
-    // dipakai sebagai percobaan kedua untuk YouTube, bukan untuk platform
-    // lain dan bukan sebagai client utama (supaya video yang masih bisa
-    // HD lewat web tidak ikut terkap ke 360p).
+    // Gunakan klien Android sebagai fallback bot-check YouTube (360p).
     if (useAndroid) {
       args.push('--extractor-args', 'youtube:player_client=android');
     }
-    // Cookie YouTube (2026-11-02): kalau pengguna sudah mengupload
-    // cookie akunnya sendiri, client web dicoba dengan cookie itu dulu
-    // — dengan cookie, web biasanya lolos bot-check dan memberi HD,
-    // sehingga fallback Android tidak terpicu. Hanya untuk YouTube, dan
-    // hanya untuk percobaan web: Android adalah jalur tanpa login, jadi
-    // percobaan Android sengaja TANPA cookie supaya cookie yang rusak
-    // atau kedaluwarsa tidak ikut merusak fallback 360p.
+    // Cookie dan PO token hanya dipakai di jalur web YouTube.
     if (platformInfo.platform === 'youtube' && !useAndroid) {
       args.push(...getYoutubeCookiesArgs());
-      // PO token: hanya bersama cookie, hanya untuk web. Tanpa cookie,
-      // getPotArgs() kosong; tanpa server/plugin, juga kosong.
       args.push(...getPotArgs());
     }
     args.push(safeUrl);
 
-    // Hanya bila YTDLP_NO_CHECK_CERTIFICATES=true (lihat config.ts):
-    // lingkungan dengan egress proxy MITM yang CA-nya tidak dipercaya
-    // bundle sertifikat bawaan yt-dlp, yang kalau tidak diaktifkan bisa
-    // gagal CERTIFICATE_VERIFY_FAILED dan berujung timeout di UI.
+    // Lewati cek sertifikat TLS hanya bila diaktifkan untuk proxy MITM.
     if (config.ytdlpNoCheckCertificates) {
       args.push('--no-check-certificates');
     }
@@ -453,10 +371,7 @@ async function inspectMediaAttempt(rawUrl: string, useAndroid: boolean): Promise
       clearTimeout(timeout);
 
       if (code !== 0 || !stdoutData.trim()) {
-        // Percobaan kedua lewat Android, hanya untuk YouTube dan hanya
-        // untuk error bot/format. Kalau Android juga gagal, kembalikan
-        // error ASLI dari web (pesan login) — bukan error Android yang
-        // lebih membingungkan ('format not available').
+        // Coba fallback Android untuk error bot YouTube, lalu kembalikan error web.
         if (!useAndroid && platformInfo.platform === 'youtube' && isYoutubeBotError(stderrData)) {
           inspectMediaAttempt(rawUrl, true).then(resolve).catch(() => {
             const errorMsg = translateErrorMessage(stderrData || 'Gagal mengambil metadata media.');
@@ -617,12 +532,7 @@ async function inspectMediaAttempt(rawUrl: string, useAndroid: boolean): Promise
           directStreamUrl = safeUrl;
         }
 
-        // Kalau fallback Android, jangan tawarkan 1080p/720p/480p yang
-        // sebenarnya tidak ada — Android hanya memberi format 18 (360p),
-        // dan pilihan lain akan diam-diam jatuh ke 360p juga. Satu opsi
-        // 360p saja. Labelnya sengaja netral (2026-11-02, permintaan
-        // pemilik: situs publik "tinggal pakai", tanpa penjelasan soal
-        // IP/bot-check/login di UI).
+        // Pada fallback Android, tawarkan hanya opsi 360p dengan label netral.
         const effectiveVideoQualities = useAndroid
           ? [{
               id: 'best',

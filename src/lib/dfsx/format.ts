@@ -1,5 +1,4 @@
-// Tipe dan pembantu tampilan dashboard DFS-X. Aman dipakai di komponen
-// klien: tidak menyentuh modul Node khusus server.
+// Tipe dan pembantu tampilan dashboard DFS-X yang aman di sisi klien.
 export {
   formatUkuran,
   formatPersen,

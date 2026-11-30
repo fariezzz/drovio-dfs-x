@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
       thumbnail: typeof thumbnail === 'string' ? thumbnail : undefined,
     });
 
-    // Otomatis hapus berkas cache preview setelah pengguna mengklik unduh untuk menghemat ruang disk
+    // Hapus cache preview setelah unduhan dimulai untuk menghemat disk.
     deletePreviewMedia(validation.url);
 
     const response = NextResponse.json(

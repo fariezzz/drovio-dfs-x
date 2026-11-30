@@ -62,7 +62,7 @@ export async function ensurePreviewMedia(
     } catch {}
   }
 
-  // 2. Jika tugas pembuatan sedang berjalan di latar belakang, tunggu tugas tersebut
+  // 2. Tunggu tugas pembuatan preview yang sedang berjalan.
   const existingTask = activePreviewTasks.get(safeUrl);
   if (existingTask) {
     try {
@@ -76,7 +76,7 @@ export async function ensurePreviewMedia(
     }
   }
 
-  // 3. Mulai proses pembuatan preview media aktual di latar belakang menggunakan yt-dlp
+  // 3. Buat preview media di latar belakang lewat yt-dlp.
   const config = getConfig();
   const isYoutube = safeUrl.includes('youtube.com') || safeUrl.includes('youtu.be');
   const isBotError = (msg: string): boolean => {
@@ -85,16 +85,9 @@ export async function ensurePreviewMedia(
       l.includes('login required') || l.includes('requested format is not available') ||
       l.includes('video is unavailable');
   };
-  // Satu percobaan yt-dlp. Sengaja TIDAK menyentuh activePreviewTasks di
-  // sini: wrapper di bawah yang mengatur map, supaya percobaan kedua
-  // (Android) tidak kehilangan jejak tugas yang sedang ditunggu pemanggil
-  // lain. Bug sebelumnya: handler close percobaan pertama menghapus map,
-  // dan pesan error dipotong jadi 200 karakter terakhir — ekor pesan
-  // bot-check YouTube itu cuma URL FAQ cookies, frasa 'Sign in to
-  // confirm' di awal pesan hilang, jadi pengecekan retry tidak pernah
-  // terpicu dan preview selalu 404. Sekarang pesan lengkap dipakai.
+  // Jalankan satu percobaan yt-dlp dengan pesan error penuh untuk deteksi retry.
   const runPreviewAttempt = (useAndroid: boolean) => new Promise<string>((resolve, reject) => {
-    // Gunakan format resolusi cepat (360p / 480p) agar preview video aktual segera siap
+    // Pakai format 360p/480p agar preview cepat siap.
     const args: string[] = [
       '--newline',
       '--no-playlist',
@@ -107,15 +100,11 @@ export async function ensurePreviewMedia(
       filePath,
     ];
 
-    // YouTube fallback: sama seperti inspectMedia, client Android kalau
-    // web kena bot-check. Format preview sudah 360p/18 duluan, jadi
-    // Android cocok tanpa perubahan format.
+    // Gunakan klien Android saat fallback bot-check YouTube.
     if (useAndroid) {
       args.push('--extractor-args', 'youtube:player_client=android');
     }
-    // Cookie YouTube (2026-11-02): hanya untuk YouTube dan hanya untuk
-    // percobaan web; percobaan Android sengaja TANPA cookie supaya
-    // cookie yang rusak tidak merusak fallback 360p.
+    // Cookie hanya untuk jalur web YouTube agar fallback Android tetap bersih.
     if (isYoutube && !useAndroid) {
       args.push(...getYoutubeCookiesArgs());
     }
@@ -156,8 +145,7 @@ export async function ensurePreviewMedia(
           }
         } catch {}
       }
-      // Pakai pesan lengkap (dibatasi 2000 karakter dari awal, bukan
-      // 200 karakter terakhir) supaya frasa bot-check tetap terdeteksi.
+      // Pertahankan 2000 karakter awal stderr agar frasa bot-check terbaca.
       reject(new Error(stderr.slice(0, 2000) || `Pembuatan preview gagal dengan kode ${code}`));
     });
 
@@ -166,11 +154,7 @@ export async function ensurePreviewMedia(
     });
   });
 
-  // Wrapper: coba web dulu, kalau bot-check coba sekali lewat Android.
-  // Semua pemanggil yang menunggu tugas yang sama (preview-status,
-  // stream, trimmer) mendapat hasil wrapper ini, bukan cuma pemanggil
-  // pertama — perbaikan dari bug sebelumnya di mana pemanggil kedua
-  // yang menunggu tugas lama langsung gagal tanpa retry.
+  // Coba web dulu lalu fallback ke Android bila terkena bot-check YouTube.
   const taskPromise = (async () => {
     try {
       return await runPreviewAttempt(false);
@@ -198,7 +182,7 @@ export async function ensurePreviewMedia(
   }
 }
 
-// Hapus berkas preview media dari disk setelah pengguna mengklik unduh atau tidak membutuhkannya lagi
+// Hapus berkas cache preview media dari disk.
 export function deletePreviewMedia(url: string): boolean {
   try {
     const filePath = getPreviewFilePath(url);

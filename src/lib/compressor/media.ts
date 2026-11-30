@@ -12,10 +12,7 @@ export async function compressVideo(
 ): Promise<{ outputPath: string; outputFilename: string; mimeType: string }> {
   const config = getConfig();
   const baseName = path.basename(inputFilePath, path.extname(inputFilePath));
-  // P2: sematkan ID unik (cmp_...) seperti converter/downloader. Sebelumnya
-  // nama hanya `${base}-terkompresi.mp4` + counter check-then-create, jadi
-  // dua kompresi bersamaan dengan nama sama bisa memilih path yang sama
-  // dan saling timpa (FFmpeg dipanggil dengan -y).
+  // Sematkan ID unik pada nama output agar kompresi paralel tidak saling timpa.
   const idSuffix = id ? ` [${id}]` : '';
   const outputFilename = `${baseName}-terkompresi${idSuffix}.mp4`;
   const outputPath = path.join(outputDir, outputFilename);

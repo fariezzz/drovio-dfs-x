@@ -268,8 +268,7 @@ class KlienDfsx:
             sukses += [n["node_id"] for n in item.get("sumber_replika", [])]
             return chunk_hash, sukses
 
-        # Unggahan chunk berjalan paralel: inilah sumber paralelisme yang
-        # diukur pada pengujian speedup.
+        # Unggahan chunk paralel sebagai sumber paralelisme uji speedup.
         with ThreadPoolExecutor(max_workers=8) as kolam:
             for chunk_hash, node_list in kolam.map(kirim, rencana["rencana"]):
                 tertulis.setdefault(chunk_hash, [])

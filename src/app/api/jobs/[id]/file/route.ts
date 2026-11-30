@@ -47,16 +47,12 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     );
   }
 
-  // ?kind=subtitle melayani berkas subtitle terpisah milik job ini
-  // (perbaikan 2026-11-16). Tanpa parameter, perilaku lama dipertahankan:
-  // berkas media utama. Pemeriksaan sesi, direktori, dan keberadaan file
-  // sama untuk keduanya.
+  // Parameter ?kind=subtitle melayani berkas subtitle terpisah milik job ini.
   const isSubtitle = req.nextUrl.searchParams.get('kind') === 'subtitle';
   const filepath = isSubtitle ? job.subtitleFilepath : job.outputFilepath;
   const storedFilename = isSubtitle ? job.subtitleFilename : job.outputFilename;
 
-  // Sumber utama berkas media adalah DFS-X, berkas lokal hanya cadangan.
-  // Subtitle tetap dari disk lokal karena belum diarsipkan ke DFS-X.
+  // Ambil media dari DFS-X terlebih dahulu, berkas lokal sebagai cadangan.
   if (!isSubtitle && job.status === 'completed') {
     const catatan = ambilCatatanDfsx(job.id);
     if (catatan) {
@@ -83,8 +79,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
         return response;
       } catch (err) {
         const error = err as Error;
-        // Bila berkas lokal sudah dibersihkan, tidak ada cadangan lagi:
-        // galat DFS-X yang sebenarnya ditampilkan apa adanya.
+        // Tampilkan galat DFS-X langsung bila berkas lokal tidak tersedia.
         if (!filepath || !fs.existsSync(filepath)) {
           return NextResponse.json(
             { success: false, error: `Berkas tidak dapat diambil dari DFS-X: ${error.message}` },

@@ -11,8 +11,7 @@ import {
 } from '../src/lib/dfsx/dfsx-core.mjs';
 
 test('Sanitasi Nama Berkas DFS-X (Pemisah Path & Karakter Terlarang)', () => {
-  // Master menolak nama yang mengandung pemisah path, jadi hanya komponen
-  // terakhir yang boleh lolos.
+  // Hanya komponen nama berkas terakhir yang lolos sanitasi path.
   assert.equal(namaDfsxAman('video hasil.mp4'), 'video hasil.mp4');
   assert.equal(namaDfsxAman('folder/rahasia/laporan.pdf'), 'laporan.pdf');
   assert.equal(namaDfsxAman('C:\\Users\\ASUS\\berkas.mp3'), 'berkas.mp3');
@@ -47,8 +46,7 @@ test('Hitung Persentase Hemat Deduplikasi', () => {
 test('Label dan Penandaan Kejadian Log Master', () => {
   assert.equal(labelKejadian('self_healing'), 'Pemulihan Otomatis');
   assert.equal(labelKejadian('node_mati'), 'Node Mati');
-  // Jenis kejadian yang belum dikenal tetap ditampilkan apa adanya,
-  // bukan disembunyikan dari pengguna.
+  // Jenis kejadian tak dikenal tetap ditampilkan apa adanya.
   assert.equal(labelKejadian('kejadian_baru'), 'kejadian_baru');
 
   assert.equal(kejadianBermasalah('node_mati'), true);
@@ -86,8 +84,7 @@ test('Kelayakan Node Menerima Replika Baru (Replikasi Adaptif)', () => {
 });
 
 test('Chunking 4 MB dan Verifikasi Hash SHA-256 Hasil Rakitan', () => {
-  // Meniru alur inti DFS-X: potong berkas, hitung hash tiap chunk, lalu
-  // rakit ulang dan bandingkan hash berkas utuh.
+  // Simulasi potong berkas 4 MB, hash per chunk, dan rakit ulang.
   const CHUNK = 4 * 1024 * 1024;
   const asal = crypto.randomBytes(10 * 1024 * 1024);
   const hashAsal = crypto.createHash('sha256').update(asal).digest('hex');
@@ -105,14 +102,12 @@ test('Chunking 4 MB dan Verifikasi Hash SHA-256 Hasil Rakitan', () => {
   // Berkas 10 MB dengan chunk 4 MB menghasilkan 3 chunk: 4, 4, dan 2 MB.
   assert.equal(potongan.length, 3);
   assert.equal(potongan[2].isi.length, 2 * 1024 * 1024);
-  // Setiap hash chunk harus hex 64 karakter, karena dipakai sebagai nama
-  // berkas di data node.
+  // Hash chunk harus hex 64 karakter untuk nama berkas di data node.
   for (const p of potongan) {
     assert.match(p.hash, /^[0-9a-f]{64}$/);
   }
 
-  // Urutan sengaja diacak untuk memastikan perakitan bergantung pada
-  // nomor urut yang dicatat master, bukan pada urutan kedatangan chunk.
+  // Acak urutan untuk memastikan perakitan mengikuti nomor urut chunk.
   const teracak = [...potongan].reverse();
   const dirakit = Buffer.concat(
     teracak.sort((a, b) => a.urutan - b.urutan).map((p) => p.isi)
@@ -128,8 +123,7 @@ test('Deduplikasi Chunk Berbasis Hash Identik', () => {
   const chunkB = crypto.randomBytes(CHUNK);
   const hash = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
-  // Isi yang sama selalu menghasilkan hash yang sama, dan itulah dasar
-  // deduplikasi: chunk kedua tidak perlu ditulis fisik lagi.
+  // Konten identik menghasilkan hash sama sehingga tidak disimpan ulang.
   assert.equal(hash(chunkA), hash(Buffer.from(chunkA)));
   assert.notEqual(hash(chunkA), hash(chunkB));
 

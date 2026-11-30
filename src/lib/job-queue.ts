@@ -38,8 +38,7 @@ class JobManager {
     }
   }
 
-  // Kegagalan DFS-X tidak menggagalkan job, tapi dicatat terbuka di
-  // job.dfsx agar pengguna tahu keadaan sebenarnya.
+  // Kegagalan DFS-X tidak menggagalkan job dan dicatat pada job.dfsx.
   private async simpanHasilKeDfsx(job: Job, filePath: string): Promise<void> {
     if (!getDfsxConfig().enabled) {
       job.dfsx = { status: 'nonaktif' };
@@ -227,13 +226,7 @@ class JobManager {
     }
   }
 
-  // Bersihkan file sementara yang tersisa — HANYA milik job ini.
-  // P2: langkah lama (2) memindai seluruh downloadDir dan menghapus SEMUA
-  // file .part/.ytdl berumur <30 menit, jadi membatalkan satu job bisa
-  // menghancurkan unduhan job lain yang sedang berjalan bersamaan
-  // (kalau MAX_CONCURRENT_DOWNLOADS > 1). Langkah itu dihapus; file
-  // yatim piatu tetap dibersihkan oleh cleanup berkala 60 menit, bukan
-  // oleh cancel job lain.
+  // Bersihkan file sementara (.part/.ytdl) milik job ini saja.
   private cleanupPartialFiles(runtime: JobRuntime) {
     try {
       for (const filepath of runtime.outputCandidates) {
@@ -326,24 +319,15 @@ class JobManager {
       args.push('--ffmpeg-location', config.ffmpegPath);
     }
 
-    // YouTube fallback: kalau job ini sudah ditandai dari preview (atau
-    // dari retry otomatis di bawah), pakai client Android langsung.
-    // Tanpa ini, unduhan YouTube dari IP ini selalu gagal bot-check di
-    // client web, meski preview-nya sudah berhasil lewat Android.
+    // Gunakan klien Android bila job memakai fallback YouTube.
     if (job.youtubeClient === 'android') {
       args.push('--extractor-args', 'youtube:player_client=android');
     }
 
-    // Cookie YouTube (2026-11-02): hanya untuk YouTube dan hanya untuk
-    // jalur web; jalur Android sengaja TANPA cookie (jalur tanpa login).
-    // Dengan cookie, unduhan web biasanya lolos bot-check dan memberi
-    // kualitas yang dipilih (bukan terkap 360p). Kalau cookie
-    // kedaluwarsa, argumen ini kosong dan jalur Android tetap pengaman.
+    // Cookie dan PO token hanya untuk jalur web YouTube, bukan fallback Android.
     if (job.youtubeClient !== 'android' &&
         (job.platform === 'youtube' || job.url.includes('youtube.com') || job.url.includes('youtu.be'))) {
       args.push(...getYoutubeCookiesArgs());
-      // PO token: hanya untuk jalur web, bersama cookie. Jalur Android
-      // tidak memakainya (fallback 360p tanpa token).
       args.push(...getPotArgs());
     }
 
@@ -364,12 +348,7 @@ class JobManager {
       args.push('--add-header', 'Referer:https://twitter.com/');
     }
 
-    // Tentukan opsi format
-    // P1: batas tinggi adalah batas keras. Fallback TIDAK BOLEH kembali ke
-    // format tanpa batas (bv*+ba/b / best), karena itu bisa membuat pengguna
-    // yang memilih 480p pulang membawa 4K. Kalau tidak ada format di bawah
-    // batas, yt-dlp gagal dengan jujur ("Requested format is not available")
-    // dan pesan itu diterjemahkan di media-service.ts.
+    // Batas resolusi bersifat keras agar tidak jatuh ke format lebih tinggi.
     if (job.type === 'video') {
       if (job.qualityId === '1080p') {
         args.push('-f', 'bv*[height<=1080]+ba/b[height<=1080]');
@@ -378,16 +357,10 @@ class JobManager {
       } else if (job.qualityId === '480p') {
         args.push('-f', 'bv*[height<=480]+ba/b[height<=480]');
       } else if (job.platform === 'tiktok' || job.url.includes('tiktok.com')) {
-        // TikTok menyediakan video dalam stream tunggal progresif;
-        // hanya dipakai untuk pilihan 'best' (tanpa batas).
+        // TikTok memakai stream tunggal progresif untuk opsi best.
         args.push('-f', 'bv*+ba/b/best');
       } else {
-        // Default best (Otomatis): dibatasi 1080p sejak perbaikan
-        // 2026-11-16, sejalan dengan estimasi di media-service.ts.
-        // Tanpa batas, video 4K diunduh 2160p (mis. 722 MB lawan
-        // 1080p 134 MB) dan selisihnya dilaporkan jomplang. Estimasi
-        // dan selector harus selalu sama, kalau tidak salah satunya
-        // berbohong.
+        // Batasi default best ke 1080p agar selaras dengan estimasi ukuran.
         args.push('-f', 'bv*[height<=1080]+ba/b[height<=1080]');
       }
       args.push('--merge-output-format', 'mp4');
@@ -457,11 +430,7 @@ class JobManager {
 
     let stderrBuffer = '';
 
-    // P3: stall timeout. Sebelumnya proses yt-dlp tanpa timeout sama
-    // sekali: unduhan yang macet menggantung slot antrean selamanya.
-    // Timer ini memeriksa tiap 30 detik; kalau tidak ada output apa pun
-    // selama 10 menit, proses dibunuh dan job gagal dengan pesan jelas
-    // (bukan menggantung). Output apa pun (progress/log) me-reset timer.
+    // Hentikan yt-dlp bila tidak ada output selama 10 menit (stall timeout).
     let lastActivityAt = Date.now();
     let stallTimedOut = false;
     const stallTimer = setInterval(() => {
@@ -563,7 +532,7 @@ class JobManager {
         let finalFile = this.resolveFinalOutputFile(runtime, safeTitle);
 
         if (finalFile && fs.existsSync(finalFile)) {
-          // Jika tugas merupakan pemotongan (trim), normalisasi sinkronisasi audio-video secara presisi
+          // Normalisasi sinkronisasi audio-video bila job menggunakan trim.
           if ((job.trimStart || job.trimEnd) && config.ffmpegPath && job.type === 'video') {
             try {
               finalFile = await this.resyncAudioVideoIfNecessary(config.ffmpegPath, finalFile);
@@ -581,15 +550,7 @@ class JobManager {
           job.outputSize = stats.size;
           job.outputSizeFormatted = formatBytes(stats.size);
           job.fileExists = true;
-          // Perbaikan subtitle 2026-11-16: berkas subtitle terpisah
-          // (--write-subs) memang selalu ditulis yt-dlp ke disk, tapi
-          // tidak pernah ditawarkan ke pengguna karena job hanya punya
-          // satu output. Cari berkasnya dan catat, supaya UI bisa
-          // menampilkan tombol unduh subtitle. Hanya bila subtitle
-          // masih diminta pada percobaan yang berhasil ini: kalau
-          // percobaan sebelumnya gagal lalu retry tanpa subtitle
-          // (subtitleLang dikosongkan), berkas sisa percobaan gagal
-          // tidak boleh ikut ditawarkan.
+          // Catat berkas subtitle terpisah bila masih diminta pada unduhan ini.
           if (job.subtitleLang && job.subtitleLang !== 'none') {
             const subtitleFile = this.resolveSubtitleFile(runtime);
             if (subtitleFile) {
@@ -611,12 +572,7 @@ class JobManager {
           job.errorMessage = 'Proses selesai tetapi file keluaran tidak ditemukan di direktori unduhan.';
         }
       } else {
-        // YouTube fallback otomatis: untuk job yang TIDAK dibuat lewat
-        // preview (mis. batch, atau preview lama), percobaan web yang
-        // gagal bot-check/format dicoba sekali lagi lewat Android sebelum
-        // dinyatakan gagal. Sekali saja — job.youtubeClient sudah 'android'
-        // pada percobaan kedua, jadi tidak ada loop. Percobaan ini
-        // didahulukan dari retry subtitle di bawah.
+        // Coba ulang sekali via klien Android bila YouTube web kena bot-check.
         const isYoutube = job.platform === 'youtube' ||
           job.url.includes('youtube.com') || job.url.includes('youtu.be');
         const lowerStderr = stderrBuffer.toLowerCase();
@@ -626,19 +582,12 @@ class JobManager {
           lowerStderr.includes('this video is unavailable');
         if (isYoutube && job.youtubeClient !== 'android' && isBotFailure) {
           job.youtubeClient = 'android';
-          // Label kualitas sengaja tidak diubah (2026-11-02, permintaan
-          // pemilik: publik "tinggal pakai", tanpa penjelasan Android/IP).
+          // Pertahankan label kualitas netral untuk tampilan publik.
           this.executeDownload(runtime);
           return;
         }
 
-        // P3: retry tanpa subtitle DIPERSEMPIT. Sebelumnya kata 'subtitles',
-        // '429', atau 'timedtext' di MANA PUN di stderr (termasuk 429 pada
-        // unduhan video itu sendiri, atau sekadar menyebut subtitle) sudah
-        // memicu unduhan ulang penuh dan menyembunyikan error asli.
-        // Sekarang hanya baris yang secara spesifik gagal mengunduh
-        // subtitle (ERROR/failed + subtitle/timedtext di baris yang sama)
-        // yang memicu retry. Sekali saja, karena subtitleLang dikosongkan.
+        // Retry tanpa subtitle hanya bila baris error menyebut gagal subtitle.
         const isSubtitleRateLimit = Boolean(job.subtitleLang) &&
           stderrBuffer.split(/\r?\n/).some((line) => {
             const l = line.toLowerCase();
@@ -650,7 +599,7 @@ class JobManager {
           });
 
         if (isSubtitleRateLimit) {
-          // Lakukan pengunduhan ulang otomatis tanpa subtitle agar video tetap berhasil diunduh
+          // Ulangi unduhan tanpa subtitle agar video tetap berhasil.
           job.subtitleLang = undefined;
           this.executeDownload(runtime);
           return;
@@ -676,9 +625,7 @@ class JobManager {
     });
   }
 
-  // Temukan file output final berdasarkan candidate dan scan direktori
-  // safeTitle dipertahankan di signature agar call site tidak berubah,
-  // tapi sengaja tidak dipakai lagi sejak fallback prefix judul dihapus (P2).
+  // Temukan file output final milik job dari kandidat stdout atau ID file.
   private resolveFinalOutputFile(runtime: JobRuntime, _safeTitle: string): string | null {
     const config = getConfig();
     const { job } = runtime;
@@ -698,7 +645,7 @@ class JobManager {
 
     const candidatesList = Array.from(runtime.outputCandidates);
 
-    // 1. Cek dari output candidates: utamakan yang cocok dengan target media (video/audio)
+    // 1. Cek kandidat stdout yang cocok dengan target media.
     for (const cand of candidatesList.slice().reverse()) {
       if (fs.existsSync(cand) && isTargetMedia(cand, job.type)) {
         try {
@@ -712,7 +659,7 @@ class JobManager {
       }
     }
 
-    // 2. Scan direktori untuk file dengan nama yang memuat ID pekerjaan & cocok dengan media
+    // 2. Pindai direktori untuk berkas ber-ID job yang sesuai target media.
     try {
       const files = fs.readdirSync(config.downloadDir);
       for (const file of files) {
@@ -725,12 +672,7 @@ class JobManager {
         }
       }
 
-      // P2: langkah lama (3) DIHAPUS — mencocokkan 30 karakter pertama judul
-      // + mtime bisa mengklaim file job lain dengan judul yang sama
-      // (mis. unduh video yang sama dua kali bersamaan). Sisa fallback yang
-      // aman: hanya kandidat stdout job ini sendiri, dan file ber-ID job.
-
-      // 3. Fallback ke kandidat non-subtitle apapun yang ukurannya valid
+      // 3. Fallback ke kandidat stdout non-subtitle milik job ini.
       for (const cand of candidatesList.slice().reverse()) {
         if (fs.existsSync(cand) && !isSubtitleOrAux(cand)) {
           const stats = fs.statSync(cand);
@@ -746,14 +688,7 @@ class JobManager {
     return null;
   }
 
-  // Temukan berkas subtitle terpisah milik job ini (.srt/.vtt/dll).
-  // yt-dlp menulisnya dengan pola nama yang sama dengan video
-  // ("Judul [job_id].en.srt"), dan baris Destination-nya juga masuk
-  // ke outputCandidates. Utamakan .srt lalu .vtt, supaya kalau ada
-  // dua berkas, yang ditawarkan adalah format paling umum. Hanya
-  // berkas milik job ini (kandidat stdout job ini, atau nama yang
-  // memuat ID job) yang boleh diklaim, mengikuti aturan P2 yang sama
-  // seperti resolveFinalOutputFile.
+  // Cari berkas subtitle milik job ini dengan prioritas .srt lalu .vtt.
   private resolveSubtitleFile(runtime: JobRuntime): string | null {
     const config = getConfig();
     const subtitleExts = ['.srt', '.vtt', '.ass', '.ssa', '.sbv', '.lrc', '.sub'];
@@ -794,7 +729,7 @@ class JobManager {
     return found[0];
   }
 
-  // Verifikasi dan sinkronisasi audio-video jika terdapat pergeseran timestamp PTS akibat pemotongan
+  // Sinkronkan timestamp PTS audio-video pasca-trim tanpa re-encode.
   private async resyncAudioVideoIfNecessary(ffmpegPath: string, filePath: string): Promise<string> {
     return new Promise((resolve) => {
       const ext = path.extname(filePath);
@@ -802,12 +737,7 @@ class JobManager {
       const base = path.basename(filePath, ext);
       const syncedPath = path.join(dir, `${base}_synced${ext}`);
 
-      // P2: normalisasi timestamp saja, TANPA re-encode audio. Sebelumnya
-      // audio selalu di-re-encode ke AAC 192k di setiap video trim —
-      // audio 128k di-upsample percuma, audio 320k diturunkan, dan proses
-      // jadi lebih lama. '-c:a copy' + avoid_negative_ts sudah cukup
-      // untuk merapikan timestamp awal tanpa kehilangan kualitas audio.
-      // -map 0:v:0 -map 0:a? menangani video dengan atau tanpa audio.
+      // Stream-copy dengan avoid_negative_ts agar kualitas audio tetap utuh.
       const ffmpegArgs = [
         '-y',
         '-i', filePath,

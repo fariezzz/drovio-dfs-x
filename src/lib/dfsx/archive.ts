@@ -1,5 +1,4 @@
-// Satu pintu pengarsipan hasil unduhan, konversi, dan kompresi ke DFS-X.
-// Kegagalan dikembalikan apa adanya, dan berkas lokal tidak dihapus.
+// Pintu tunggal pengarsipan ke DFS-X; gagal tidak menghapus berkas lokal.
 
 import fs from 'fs';
 

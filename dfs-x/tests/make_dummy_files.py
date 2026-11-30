@@ -16,8 +16,7 @@ def buat_satu(path: str, ukuran_mb: int, benih: int) -> dict:
     mulai = time.perf_counter()
     tersisa = ukuran_mb * BLOK
     with open(path, "wb") as f:
-        # Awalan unik memastikan tidak ada dua berkas dummy yang identik,
-        # sehingga deduplikasi tidak mengaburkan hasil uji throughput.
+        # Awalan unik mencegah deduplikasi mengaburkan hasil uji throughput.
         awalan = f"DFSX-DUMMY-{benih:06d}-".encode("ascii")
         f.write(awalan)
         tersisa -= len(awalan)

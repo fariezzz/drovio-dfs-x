@@ -41,9 +41,7 @@ export interface MediaPreview {
   videoQualities: QualityOption[];
   audioQualities: QualityOption[];
   subtitles?: SubtitleOption[];
-  // YouTube fallback: true bila metadata didapat lewat client Android
-  // karena client web diblokir bot-check dari IP ini. Artinya video hanya
-  // tersedia maksimal 360p tanpa login (format 18).
+  // True bila metadata didapat lewat fallback Android (maksimal 360p).
   youtubeFallback?: boolean;
 }
 
@@ -94,10 +92,7 @@ export interface Job {
   outputFilepath?: string;
   outputSize?: number;
   outputSizeFormatted?: string;
-  // Berkas subtitle terpisah (mis. .srt/.vtt) hasil --write-subs.
-  // Sebelum perbaikan 2026-11-16, berkas ini hanya tersimpan di disk
-  // dan tidak pernah ditawarkan ke pengguna, karena job hanya punya
-  // satu outputFilepath (videonya saja). Diisi saat job selesai.
+  // Berkas subtitle terpisah (.srt/.vtt) hasil --write-subs saat selesai.
   subtitleFilename?: string;
   subtitleFilepath?: string;
   subtitleFileSize?: number;

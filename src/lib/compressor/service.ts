@@ -14,7 +14,7 @@ import {
 } from './types';
 import { arsipkanKeDfsx } from '../dfsx/archive';
 
-// Singleton di globalThis agar state bertahan antar request dan antar bundle Next.js
+// Singleton globalThis agar state bertahan antar request dan bundle Next.js.
 declare global {
   // eslint-disable-next-line no-var
   var __compressedResultsInstance: Map<string, CompressionResult> | undefined;
@@ -162,11 +162,7 @@ export async function executeCompression(
   let finalStats = fs.statSync(finalPath);
   let compressedSize = finalStats.size;
 
-  // P1: jangan pernah mengembalikan file yang LEBIH BESAR dari aslinya
-  // dengan label "terkompresi". Kalau kompresi gagal mengecilkan, kembalikan
-  // file asli (dengan nama & ekstensi aslinya) dan tandai originalKept.
-  // Sebelumnya savedPercent hanya di-clamp ke 0, tapi file yang membesar
-  // tetap dikembalikan.
+  // Pertahankan file asli bila hasil kompresi tidak lebih kecil.
   let originalKept = false;
   if (compressedSize >= originalSize && originalSize > 0) {
     const originalExt = path.extname(safeOriginalName).toLowerCase();
@@ -196,16 +192,13 @@ export async function executeCompression(
       }
       finalPath = keptPath;
       finalFilename = keptFilename;
-      // Fallback octet-stream, BUKAN mime hasil kompresi lama: file yang
-      // dikembalikan adalah file asli, jadi mis. .bin tidak boleh
-      // dilabeli application/gzip hanya karena tadinya dikompresi generic.
+      // Pakai MIME asli atau octet-stream untuk file yang dikembalikan utuh.
       finalMimeType = mimeByExt[originalExt] || 'application/octet-stream';
       finalStats = fs.statSync(finalPath);
       compressedSize = finalStats.size;
       originalKept = true;
     } catch {
-      // Kalau penggantian gagal, biarkan hasil kompresi apa adanya;
-      // savedPercent di bawah tetap di-clamp ke 0 seperti sebelumnya.
+      // Bila penggantian gagal, pertahankan hasil kompresi yang ada.
       finalStats = fs.statSync(finalPath);
       compressedSize = finalStats.size;
     }
@@ -250,7 +243,7 @@ export async function executeCompression(
   return result;
 }
 
-// Ambil hasil kompresi berdasarkan ID dengan verifikasi keamanan & fallback disk
+// Ambil hasil kompresi berdasarkan ID dengan fallback scan disk.
 export function getCompressionResult(id: string): CompressionResult | undefined {
   const map = getCompressedMap();
   let result = map.get(id);

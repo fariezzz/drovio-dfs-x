@@ -139,8 +139,7 @@ def main() -> int:
     while time.perf_counter() - t0 < argumen.batas_pemulihan:
         st = klien.status()
         mati_kini = {n["node_id"] for n in st["node"] if n["status"] != "hidup"}
-        # Hanya node target yang dihitung. Node yang sudah mati sebelum uji
-        # dimulai tidak boleh dilaporkan sebagai hasil deteksi.
+        # Hitung hanya node target, abaikan node yang sudah mati sebelumnya.
         if node_target in mati_kini - mati_sebelum:
             waktu_deteksi = round(time.perf_counter() - t0, 2)
             terdeteksi = True
@@ -245,8 +244,7 @@ def main() -> int:
     print(f"HASIL DISIMPAN: {path}")
     print("=" * 72)
 
-    # Syarat lulus: node target benar terdeteksi mati, baca tetap berhasil
-    # dengan hash cocok, dan replikasi kembali lengkap.
+    # Lulus bila target terdeteksi mati, unduhan cocok, dan replika pulih.
     lulus = (
         terdeteksi
         and saat_mati.berkas_gagal == 0

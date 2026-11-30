@@ -1,5 +1,4 @@
-# Master node DFS-X. Hanya pustaka standar Python, tanpa pip install,
-# supaya image tetap kecil dan bisa dibangun tanpa akses PyPI.
+# Image master node DFS-X (hanya standard library Python tanpa pip install).
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \

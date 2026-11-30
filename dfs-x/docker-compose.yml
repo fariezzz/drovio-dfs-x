@@ -1,14 +1,4 @@
-# DFS-X Drovio: 1 master node dan 3 data node sesuai ketentuan Tema 5.
-#
-# Konfigurasi dibaca dari config/.env (lihat config/.env.example). Semua
-# nilai yang bisa berubah ada di berkas itu, bukan di dalam kode.
-#
-# Data node 4 sampai 16 disediakan lewat profil skalabilitas, sehingga
-# pengujian 2, 4, 8, dan 16 node tidak memerlukan berkas compose terpisah:
-#   docker compose --profile n8 up -d
-#
-# Pengujian 2 node dijalankan dengan menghentikan datanode-3:
-#   docker compose stop datanode-3
+# Stack DFS-X: 1 master + 3 data node default (profil n4, n8, n16 untuk skala).
 
 x-datanode: &datanode
   build:

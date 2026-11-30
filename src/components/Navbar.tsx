@@ -152,7 +152,7 @@ export default function Navbar({
         </div>
       </div>
 
-      {/* Mobile Tab Navigation Bar: Menggantikan hamburger menu dengan akses langsung yang intuitif */}
+      {/* Bilah navigasi tab untuk layar mobile */}
       <div className="grid grid-cols-5 md:hidden border-t border-obsidian-border/60 bg-obsidian-surface/90 px-1 py-1 text-center">
         <button
           type="button"

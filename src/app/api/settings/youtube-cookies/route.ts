@@ -24,8 +24,7 @@ export async function GET() {
   });
 }
 
-// POST: upload file cookies.txt (multipart, field 'file').
-// Isi file TIDAK PERNAH dikembalikan di respons, juga tidak di-log.
+// Unggah cookies.txt lewat multipart tanpa mengembalikan atau mencatat isinya.
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData().catch(() => null);

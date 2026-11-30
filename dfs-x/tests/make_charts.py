@@ -178,8 +178,7 @@ class Kanvas:
         self, seri: list[list[float]], maks: float, jumlah_slot: int, putus: int = -1
     ) -> None:
         lebar_slot = (self.x1 - self.x0) / max(jumlah_slot, 1)
-        # Sisakan jarak dalam agar titik pertama dan terakhir tidak
-        # menempel ke tepi area gambar.
+        # Beri margin dalam agar titik ujung tidak menempel tepi grafik.
         jarak_dalam = lebar_slot * 0.12
         lebar_pakai = (self.x1 - self.x0) - jarak_dalam * 2
 
@@ -202,8 +201,7 @@ class Kanvas:
                 f' stroke="{WARNA[indeks_seri % len(WARNA)]}" stroke-width="2.2"{gaya}/>'
             )
 
-        # Marker digambar setelah semua garis, agar tidak tertimpa garis
-        # seri berikutnya.
+        # Gambar marker setelah semua garis agar tidak tertimpa.
         for indeks_seri, titik in enumerate(semua_titik):
             bentuk_kotak = indeks_seri % 2 == 1
             for x, y in titik:
@@ -307,8 +305,7 @@ def grafik_skalabilitas(dibuat: list[str]) -> None:
     k.legenda(["Upload", "Download"])
     dibuat.append(k.simpan("skalabilitas_throughput.svg"))
 
-    # Garis ideal ikut menentukan batas atas sumbu, supaya garis itu tidak
-    # menembus kerangka grafik saat jumlah node besar.
+    # Ikutkan garis ideal ke batas atas sumbu agar tidak keluar kerangka.
     ideal = [float(b["jumlah_node_hidup"]) for b in baris]
     maks_s = batas_bulat(max(s_up + s_down + ideal + [1]) * 1.1)
     k = Kanvas("Speedup per Jumlah Data Node", "Speedup S", "Konfigurasi node")
@@ -346,8 +343,7 @@ def grafik_deduplikasi(dibuat: list[str]) -> None:
         f"Rasio deduplikasi {r['rasio_deduplikasi']}x,"
         f" penghematan {r['persen_hemat']}% dari total chunk direferensikan."
     )
-    # Satu batang per kategori, masing-masing warna sendiri. Legenda tidak
-    # diperlukan karena nama kategori sudah tertulis di sumbu X.
+    # Warna per kategori tanpa legenda karena label sudah di sumbu X.
     k.batang([nilai], maks, 3, warna_per_slot=True)
     dibuat.append(k.simpan("deduplikasi_ruang.svg"))
 

@@ -1,5 +1,4 @@
-// Pemetaan hasil Drovio ke berkas DFS-X, disimpan di disk karena route
-// Next.js berbeda berjalan di bundle terpisah saat produksi.
+// Pemetaan hasil Drovio ke DFS-X di disk agar konsisten antar route.
 
 import fs from 'fs';
 import path from 'path';

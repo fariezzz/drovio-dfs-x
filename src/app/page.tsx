@@ -9,10 +9,7 @@ import BatchActiveJobsCard from '@/components/BatchActiveJobsCard';
 import RecentDownloadsList from '@/components/RecentDownloadsList';
 import FileCompressorSection from '@/components/FileCompressorSection';
 import FileConverterSection from '@/components/FileConverterSection';
-// YoutubeCookiesSettings sengaja TIDAK diimpor di halaman publik
-// (2026-11-02, permintaan pemilik: situs untuk publik, "tinggal pakai").
-// Komponen dan API-nya tetap ada di codebase untuk pemilik, yang bisa
-// mengupload cookie lewat API langsung, tapi tidak ditampilkan ke publik.
+// YoutubeCookiesSettings tidak ditampilkan di halaman publik; akses via API.
 import { MediaPreview, Job } from '@/lib/types';
 import { ShieldCheck, Zap } from 'lucide-react';
 
@@ -277,7 +274,7 @@ export default function HomePage() {
                 />
               )}
 
-              {/* Kartu Pratinjau Media (Hanya muncul jika tidak ada unduhan aktif yang menumpuk) */}
+              {/* Kartu pratinjau media saat tidak ada unduhan aktif */}
               {preview && activeJobs.length === 0 && (
                 <MediaPreviewCard
                   preview={preview}

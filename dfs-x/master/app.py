@@ -40,8 +40,7 @@ NODE_DEAD_THRESHOLD = env_float("NODE_DEAD_THRESHOLD_SECONDS", 15.0)
 HEAL_INTERVAL = env_float("HEAL_INTERVAL_SECONDS", 5.0)
 HEAL_BATCH = env_int("HEAL_BATCH", 64)
 ADAPTIVE = env_bool("ADAPTIVE_REPLICATION", True)
-# Ambang node dianggap hampir penuh. Di atas ambang ini, node hanya dipakai
-# kalau tidak ada pilihan lain.
+# Ambang node hampir penuh; di atas ini hanya dipakai jika tidak ada opsi lain.
 CAPACITY_WARN_RATIO = env_float("CAPACITY_WARN_RATIO", 0.85)
 PARALEL_IO = max(1, env_int("MASTER_IO_WORKERS", 8))
 # Batas waktu baca per replika, dibuat pendek agar cepat pindah replika.
@@ -60,8 +59,7 @@ _statistik_heal = {
     "sedang_memulihkan": False,
 }
 
-# Beban yang sudah diarahkan ke node tapi belum masuk heartbeat terakhirnya.
-# Tanpa ini, semua chunk satu unggahan menumpuk di node yang sama.
+# Beban tertunda sebelum heartbeat berikutnya agar chunk tidak menumpuk.
 _beban_sementara: dict[str, int] = {}
 _kunci_beban = threading.Lock()
 
@@ -98,8 +96,7 @@ def pilih_node(
     if ADAPTIVE:
         kandidat.sort(key=skor_node)
     else:
-        # Tanpa mode adaptif, sebaran memakai hash chunk agar tetap merata
-        # dan dapat diulang untuk chunk yang sama.
+        # Tanpa mode adaptif, sebaran mengikuti hash chunk secara deterministik.
         kandidat.sort(key=lambda n: n["node_id"])
         if urutan_kunci:
             geser = int(urutan_kunci[:8], 16) % len(kandidat)
@@ -155,8 +152,7 @@ def heartbeat(req: Permintaan) -> Jawaban:
         status_kesehatan=str(data.get("status_kesehatan") or "sehat"),
         waktu=waktu,
     )
-    # Heartbeat membawa kapasitas terpakai yang sebenarnya, jadi catatan
-    # beban sementara untuk node ini sudah tidak diperlukan lagi.
+    # Reset beban sementara karena heartbeat sudah membawa kapasitas aktual.
     reset_beban(node_id)
     if pulih:
         db.tandai_hidup_kembali(node_id)

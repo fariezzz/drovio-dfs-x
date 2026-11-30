@@ -102,7 +102,7 @@ export default function UrlInputSection({
     }
   };
 
-  // Periksa semua tautan batch untuk mengambil metadata & pilihan kualitas masing-masing
+  // Ambil metadata dan pilihan kualitas untuk semua tautan batch.
   const handleAnalyzeBatch = async () => {
     if (batchUrls.length === 0) return;
 

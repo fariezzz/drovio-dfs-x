@@ -10,7 +10,7 @@ import { formatBytes } from '../media-service';
 import { ConversionCategory, ConversionOptions, ConversionResult } from './types';
 import { arsipkanKeDfsx } from '../dfsx/archive';
 
-// Singleton di globalThis agar state bertahan antar request dan antar bundle Next.js
+// Singleton globalThis agar state bertahan antar request dan bundle Next.js.
 declare global {
   // eslint-disable-next-line no-var
   var __convertedResultsInstance: Map<string, ConversionResult> | undefined;
@@ -23,11 +23,7 @@ function getConvertedMap(): Map<string, ConversionResult> {
   return global.__convertedResultsInstance;
 }
 
-// P2: whitelist format target per kategori. Sebelumnya API menerima string
-// targetFormat apa pun: format tak dikenal diam-diam di-remux '-c copy'
-// dengan ekstensi menyesatkan, dan audio bisa diminta ke mp4/webm/gif
-// (yang pasti gagal karena tidak ada stream video) — hanya UI yang
-// membatasi, API tidak.
+// Whitelist format target per kategori agar API menolak konversi tidak valid.
 export const CONVERSION_TARGETS: Record<ConversionCategory, string[]> = {
   image: ['png', 'jpg', 'jpeg', 'webp', 'avif', 'pdf'],
   video: ['mp4', 'webm', 'mkv', 'gif', 'mp3'],
@@ -105,11 +101,7 @@ export async function executeConversion(
       const origWidth = meta.width || 600;
       const origHeight = meta.height || 800;
 
-      // P3: skala halaman ke maksimal A4 (595x842 poin) dengan rasio
-      // aspek dipertahankan, bukan ukuran piksel mentah. Sebelumnya
-      // gambar 4000px jadi halaman ~140 cm. Embed sebagai JPEG
-      // (flatten ke putih untuk transparansi), bukan PNG tanpa kompresi,
-      // supaya PDF tidak membengkak jauh dari gambar aslinya.
+      // Skala halaman ke maksimal A4 dan embed sebagai JPEG agar PDF ringkas.
       const maxW = 595;
       const maxH = 842;
       const scale = Math.min(1, maxW / origWidth, maxH / origHeight);
@@ -153,10 +145,7 @@ export async function executeConversion(
     }
   }
 
-  // 1b. P1: PDF ke PDF (optimasi) — sebelumnya kategori 'document' selalu
-  // jatuh ke cabang else dan melempar error, padahal UI menawarkannya
-  // ("Optimasi standar PDF"). Sekarang diarahkan ke compressPdf yang sama
-  // dengan fitur Compress, bukan ditolak.
+  // 1b. Optimasi dokumen PDF ke PDF lewat compressPdf.
   else if (category === 'document') {
     if (targetFormat !== 'pdf') {
       throw new Error(`Dokumen PDF hanya bisa dioptimasi ke PDF, bukan "${targetFormat}".`);
@@ -167,9 +156,7 @@ export async function executeConversion(
     finalMime = res.mimeType;
   }
 
-  // 2. Konversi VIDEO & AUDIO (kategori 'other' dari UI juga diarahkan ke
-  // sini untuk target mp4; kalau ternyata bukan media, FFmpeg gagal wajar,
-  // bukan lagi selalu dilempar "kategori belum didukung" seperti sebelumnya)
+  // 2. Konversi video, audio, dan kategori other lewat FFmpeg.
   else if (category === 'video' || category === 'audio' || category === 'other') {
     let sourcePath = inputData.localFilePath;
     let tempSourceCreated = false;
@@ -184,10 +171,7 @@ export async function executeConversion(
     const args: string[] = ['-y', '-i', sourcePath];
     const sourceExt = path.extname(safeOriginal).toLowerCase().replace('.', '');
 
-    // P3: stream-copy kalau sumber sudah di container target (mp4->mp4,
-    // webm->webm). Codec-nya sudah pasti kompatibel dengan container itu,
-    // jadi re-encode CRF 22 / VP9 sebelumnya hanya menambah penurunan
-    // kualitas generasi kedua dan waktu proses tanpa manfaat.
+    // Stream-copy tanpa re-encode bila sumber sudah di container target.
     const isSameContainerCopy =
       (targetFormat === 'mp4' && sourceExt === 'mp4') ||
       (targetFormat === 'webm' && sourceExt === 'webm');
@@ -252,9 +236,7 @@ export async function executeConversion(
 
     try {
       if (targetFormat === 'gif' && !isSameContainerCopy) {
-        // P3: GIF dua pass (palettegen + paletteuse). Sebelumnya satu pass
-        // tanpa palet, hasilnya cenderung banding dan warna jelek.
-        // Pass 1 gagal -> fallback ke satu pass lama, bukan gagal total.
+        // GIF dua pass (palettegen + paletteuse) dengan fallback satu pass.
         const palettePath = path.join(convertedDir, `palette_${id}.png`);
         try {
           await runFfmpeg([

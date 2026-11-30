@@ -2,10 +2,7 @@ import path from 'path';
 import dns from 'node:dns/promises';
 import { PlatformType } from './types';
 
-// P2: cek apakah sebuah IP termasuk privat/loopback/link-local/CGNAT.
-// Dipakai oleh checkHostResolvesPublic di bawah, BUKAN hanya untuk IP
-// literal di URL (yang sudah dicek validateAndSanitizeUrl), tapi juga
-// untuk hasil resolusi DNS hostname.
+// Cek apakah IP termasuk privat, loopback, link-local, atau CGNAT.
 export function isPrivateIp(ip: string): boolean {
   const clean = ip.toLowerCase().replace(/^\[|\]$/g, '');
   // IPv4-mapped IPv6, mis. ::ffff:192.168.1.1
@@ -30,15 +27,7 @@ export function isPrivateIp(ip: string): boolean {
   return false;
 }
 
-// P2: SSRF via DNS. validateAndSanitizeUrl hanya memeriksa hostname
-// literal, jadi domain publik yang me-resolve ke IP privat (mis. domain
-// yang diarahkan ke 192.168.x.x, atau DNS rebinding) sebelumnya lolos ke
-// yt-dlp. Fungsi async ini memeriksa SEMUA hasil lookup; satu saja
-// privat = ditolak. Catatan: 198.18/15 (benchmarking) sengaja TIDAK
-// diblokir karena resolver VM ini mengembalikan alamat itu untuk domain
-// publik lewat egress proxy, dan yt-dlp memakai resolver yang sama.
-// Gagal resolve = ditolak (fail closed); yt-dlp juga akan gagal untuk
-// domain yang tidak bisa di-resolve.
+// Cegah SSRF via DNS dengan menolak domain yang mengarah ke IP privat.
 export async function checkHostResolvesPublic(hostname: string): Promise<{ ok: boolean; error?: string }> {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   try {
@@ -91,8 +80,7 @@ export function validateAndSanitizeUrl(inputUrl: string): { valid: boolean; url?
     return { valid: false, error: 'Akses ke alamat internal atau localhost ditolak demi keamanan.' };
   }
 
-  // Cek jika hostname adalah alamat IP privat / loopback / link-local
-  // IPv4 regex sederhana
+  // Cek apakah hostname merupakan alamat IPv4 privat/loopback/link-local.
   const ipv4Match = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4Match) {
     const [_, o1, o2, o3, o4] = ipv4Match.map(Number);
@@ -171,7 +159,7 @@ export function detectPlatform(urlStr: string): { platform: PlatformType; platfo
   }
 }
 
-// Potong berdasarkan byte UTF-8 agar aman di Linux, Windows, dan filesystem jaringan.
+// Potong string berdasarkan batas byte UTF-8 agar aman lintas sistem.
 function truncateUtf8(value: string, maxBytes: number): string {
   let result = '';
   let byteLength = 0;
@@ -186,20 +174,19 @@ function truncateUtf8(value: string, maxBytes: number): string {
   return result;
 }
 
-// Sanitasi nama file agar aman di Windows dan sistem operasi lain.
-// Batas 120 byte menyisakan ruang untuk suffix job ID, ekstensi, dan .part.
+// Sanitasi nama file lintas OS dengan batas aman 120 byte.
 export function sanitizeWindowsFilename(rawName: string, fallback: string = 'media-download'): string {
   if (!rawName || typeof rawName !== 'string') {
     return fallback;
   }
 
-  // 1. Hapus karakter terlarang di Windows: < > : " / \\ | ? * dan karakter kontrol
+  // 1. Hapus karakter kontrol dan karakter terlarang Windows.
   let safe = rawName
     // eslint-disable-next-line no-control-regex
     .replace(/[\x00-\x1f\x7f<>:"/\\|?*]/g, '')
     .trim();
 
-  // 2. Hapus titik dan spasi berulang di akhir (Windows melarang nama berakhiran spasi/titik)
+  // 2. Hapus titik dan spasi di akhir nama file.
   safe = safe.replace(/[. ]+$/, '');
 
   // 3. Cek nama reserved device Windows: CON, PRN, AUX, NUL, COM1-9, LPT1-9
@@ -209,7 +196,7 @@ export function sanitizeWindowsFilename(rawName: string, fallback: string = 'med
     safe = `file_${safe}`;
   }
 
-  // 4. Batasi berdasarkan byte, bukan jumlah karakter. Karakter CJK/emoji memakai >1 byte.
+  // 4. Batasi panjang berdasarkan byte UTF-8 untuk karakter multi-byte.
   const extensionMatch = safe.match(/\.[A-Za-z0-9]{1,8}$/);
   const ext = extensionMatch?.[0] || '';
   const nameWithoutExt = ext ? safe.slice(0, -ext.length) : safe;
@@ -219,7 +206,7 @@ export function sanitizeWindowsFilename(rawName: string, fallback: string = 'med
   return safe.length > 0 ? safe : fallback;
 }
 
-// Verifikasi keamanan path: memastikan target path berada di dalam direktori dasar
+// Pastikan targetPath tetap berada di dalam parentDir.
 export function isPathInside(parentDir: string, targetPath: string): boolean {
   try {
     const normParent = path.resolve(parentDir).toLowerCase();

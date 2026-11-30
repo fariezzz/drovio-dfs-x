@@ -45,12 +45,7 @@ export async function compressImage(
 
   const baseName = path.basename(filename, path.extname(filename));
 
-  // P2: format 'original' sebelumnya jatuh ke default JPEG untuk SEMUA
-  // format yang tidak dikenali switch (gif/avif/bmp/tiff) — GIF animasi
-  // diam-diam jadi JPEG statis, transparansi hilang. Sekarang tiap format
-  // ditangani eksplisit; GIF animasi dikembalikan apa adanya (Sharp tidak
-  // bisa mempertahankan animasi) sehingga pengecekan P1 di service akan
-  // mengembalikannya sebagai file asli, bukan JPEG rusak.
+  // Tangani format secara eksplisit; GIF animasi dikembalikan apa adanya.
   if (targetFormat === 'gif' && (metadata.pages || 1) > 1) {
     return {
       buffer: inputBuffer,
@@ -116,8 +111,7 @@ export async function compressImage(
       };
 
     case 'bmp':
-      // Sharp tidak punya encoder BMP; kembalikan asli daripada
-      // diam-diam mengubahnya jadi JPEG (P1 akan menandainya originalKept).
+      // Sharp tidak punya encoder BMP, jadi kembalikan file asli.
       return {
         buffer: inputBuffer,
         outputFilename: `${baseName}-terkompresi.bmp`,

@@ -67,8 +67,7 @@ class CleanupService {
     return this.cleanFilesOlderThan(this.retentionMinutes);
   }
 
-  // Bersihkan hasil unduhan milik sesi browser yang sedang meminta.
-  // File milik sesi lain tidak pernah disentuh.
+  // Bersihkan hasil unduhan milik sesi browser peminta saja.
   public cleanNow(sessionId: string): { deletedFiles: number; deletedBytes: number; message: string } {
     const result = this.cleanOwnedFiles(sessionId);
 

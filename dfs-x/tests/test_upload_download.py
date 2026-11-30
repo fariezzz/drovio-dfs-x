@@ -130,8 +130,7 @@ def main() -> int:
         f" berkas yang terunduh"
     )
 
-    # Speedup memakai subset berkas supaya tahap sekuensial tidak memakan
-    # waktu berjam-jam pada 100 berkas 50 MB.
+    # Gunakan subset berkas agar tahap sekuensial speedup tidak terlalu lama.
     speedup: dict = {"dijalankan": False}
     if not argumen.lewati_speedup:
         contoh = berkas[: min(argumen.contoh_speedup, len(berkas))]

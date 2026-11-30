@@ -54,7 +54,6 @@ export interface CompressionResult {
   filePath: string;
   mimeType: string;
   processingTimeMs: number;
-  // P1: true bila hasil kompresi ternyata >= ukuran asli, sehingga file
-  // yang dikembalikan adalah file asli (bukan hasil kompresi yang membesar).
+  // True bila file asli dipertahankan karena hasil kompresi tidak lebih kecil.
   originalKept?: boolean;
 }

@@ -18,7 +18,7 @@ next-env.d.ts.bak
 .env
 !.env.example
 
-# YouTube cookies — token sesi, JANGAN PERNAH masuk git/patch/backup
+# YouTube cookies (token sesi rahasia, jangan pernah masuk git)
 /data/
 youtube-cookies.txt
 *.cookies.txt
@@ -67,7 +67,6 @@ __pycache__/
 /dfs-x/tests/results/
 /dfs-x/tests/dummy/
 
-# Berkas dummy pengujian dan catatan pemetaan hasil Drovio ke DFS-X.
-# Keduanya dibuat saat runtime dan berukuran besar, jadi tidak dicommit.
+# Data runtime dummy pengujian dan pemetaan berkas Drovio ke DFS-X
 /state/*.json
 dfsx-dummy/

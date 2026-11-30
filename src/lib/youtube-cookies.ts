@@ -1,27 +1,4 @@
-// Cookie YouTube untuk yt-dlp (2026-11-02, atas pilihan pengguna).
-//
-// Kenapa ada file ini: client web YouTube dari IP VM ini kena bot-check,
-// sementara client Android tanpa login cuma memberi 360p. Cookie dari
-// akun YouTube pengguna sendiri membuat client web dipercaya lagi dan
-// mengembalikan kualitas HD — tanpa biaya, tanpa YouTube Premium.
-//
-// ATURAN KEAMANAN — baca sebelum mengubah file ini:
-// 1. Cookie adalah token sesi. JANGAN PERNAH mengembalikan isi file ini
-//    lewat API, log, error message, atau UI. Route status hanya boleh
-//    mengembalikan ada/tidak, jumlah baris, dan tanggal kedaluwarsa.
-// 2. File disimpan di <project>/data/youtube-cookies.txt — BUKAN di
-//    downloads/ (yang bisa diunduh lewat API file) dan BUKAN di public/.
-//    Tidak ada route yang melayani path ini.
-// 3. File ini tidak boleh masuk git, patch, atau backup. Lihat .gitignore
-//    (/data/ dan youtube-cookies.txt) dan jangan pernah menyertakannya
-//    saat membuat patch/backup.
-// 4. Saat upload, hanya cookie youtube.com dan google.com yang disimpan;
-//    cookie situs lain dari file ekspor browser DIBUANG, supaya kalau
-//    file ini bocor, dampaknya tidak melebar ke semua situs pengguna.
-// 5. Cookie yang sudah kedaluwarsa dibuang saat upload dan tidak dipakai.
-// 6. Izin file 0o600, direktori data 0o700.
-// 7. yt-dlp hanya diberi --cookies untuk URL YouTube, tidak pernah untuk
-//    platform lain.
+// Kelola cookie YouTube privat di data/youtube-cookies.txt (jangan diekspos).
 
 import fs from 'fs';
 import path from 'path';
@@ -58,10 +35,7 @@ function isGoogleDomain(domain: string): boolean {
   return d === 'google.com' || d.endsWith('.google.com');
 }
 
-// Parse format Netscape cookies.txt. Baris: domain, flag, path, secure,
-// expiration, name, value — dipisah tab (ekstensi kadang pakai spasi,
-// jadi fallback ke whitespace). Baris komentar (#...) dilewati, kecuali
-// #HttpOnly_ yang merupakan prefix domain, bukan komentar.
+// Parse cookies.txt format Netscape (tetap izinkan prefix #HttpOnly_).
 function parseNetscape(text: string): ParsedCookies {
   const youtubeLines: string[] = [];
   const googleLines: string[] = [];
@@ -141,8 +115,7 @@ export function hasValidYoutubeCookies(): boolean {
   return status.present && !status.expired && status.youtubeCount > 0;
 }
 
-// Argumen yt-dlp untuk URL YouTube saja. Panggil hanya setelah memastikan
-// URL-nya YouTube; pemanggil yang bertanggung jawab atas pengecekan itu.
+// Argumen --cookies yt-dlp; hanya panggil untuk URL YouTube.
 export function getYoutubeCookiesArgs(): string[] {
   if (!hasValidYoutubeCookies()) return [];
   return ['--cookies', getYoutubeCookiesPath()];
@@ -168,13 +141,10 @@ export function saveYoutubeCookies(
   try {
     fs.chmodSync(dir, 0o700);
   } catch {}
-  // Header Netscape WAJIB: yt-dlp menolak file tanpa baris ini dengan
-  // "does not look like a Netscape format cookies file" — bug ini sempat
-  // lolos karena parser kami membuang semua baris # saat menyimpan.
+  // Sertakan header Netscape wajib agar diterima yt-dlp.
   const content = '# Netscape HTTP Cookie File\n' +
     [...parsed.youtubeLines, ...parsed.googleLines].join('\n') + '\n';
-  // Tulis ke file sementara lalu rename, supaya tidak ada momen di mana
-  // file cookie setengah tertulis dibaca yt-dlp.
+  // Tulis atomik lewat file sementara lalu rename.
   const tmpPath = getYoutubeCookiesPath() + '.tmp';
   fs.writeFileSync(tmpPath, content, { mode: 0o600 });
   try {

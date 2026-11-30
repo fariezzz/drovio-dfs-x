@@ -1,5 +1,4 @@
-# Data node DFS-X. Satu image dipakai semua data node; identitas dan
-# kapasitas dibedakan lewat variabel lingkungan di docker-compose.
+# Image data node DFS-X (identitas dan kapasitas diatur via environment).
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \

@@ -73,8 +73,7 @@ def atur_jumlah_node(target: int, master_url: str, batas_tunggu: float = 180.0) 
         except subprocess.TimeoutExpired:
             print(f"  Peringatan: docker {nama} melewati 120 detik, dilewati")
 
-    # Node mati perlu waktu melewati ambang heartbeat sebelum master
-    # menandainya, jadi tunggu sampai hitungan node hidup benar-benar pas.
+    # Tunggu hingga jumlah node hidup di master sesuai target pasca-heartbeat.
     mulai = time.perf_counter()
     terakhir = 0
     while time.perf_counter() - mulai < batas_tunggu:
@@ -174,17 +173,14 @@ def main() -> int:
         klien = KlienDfsx(master_url=master_url, mode=argumen.mode)
         print(f"  Node hidup menurut master: {hidup}, mode klien {klien.mode}")
 
-        # Pemanasan wajib sebelum pengukuran apa pun. Container yang baru
-        # naik punya cache dingin, dan tanpa pemanasan angka pertama bisa
-        # 3 sampai 4 kali lebih lambat sehingga speedup jadi menyesatkan.
+        # Pemanasan wajib agar cache dingin tidak mendistorsi pengukuran speedup.
         klien.reset()
         pemanasan = berkas[: min(len(berkas), argumen.pemanasan)]
         if pemanasan:
             jalankan_tahap(klien, pemanasan, argumen.paralel, "pemanasan")
             print(f"  Pemanasan {len(pemanasan)} berkas selesai, hasilnya dibuang")
 
-        # Waktu sekuensial diukur sekali pada konfigurasi pertama, lalu
-        # dipakai sebagai pembanding tetap untuk semua konfigurasi.
+        # Ukur baseline sekuensial sekali pada konfigurasi pertama.
         if dasar is None:
             klien.reset()
             up_seq = jalankan_tahap(klien, berkas, 1, f"upload_sekuensial_n{hidup}")
@@ -217,8 +213,7 @@ def main() -> int:
         )
         st = klien.status()
 
-        # Speedup tidak boleh melampaui paralelisme klien. Bila terlampaui,
-        # pembanding sekuensialnya yang cacat, bukan sistemnya yang cepat.
+        # Peringatkan bila speedup melampaui paralelisme klien (indikasi bias).
         batas_wajar = argumen.paralel * 1.15
         catatan: list[str] = []
         if s_up > batas_wajar:
