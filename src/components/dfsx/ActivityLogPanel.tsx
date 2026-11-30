@@ -15,6 +15,17 @@ interface ActivityLogPanelProps {
 
 type FilterLog = 'semua' | 'masalah' | 'pemulihan' | 'operasi';
 
+function logBermasalah(l: DfsxLogAktivitas): boolean {
+  if (kejadianBermasalah(l.jenis_kejadian)) return true;
+  if (l.jenis_kejadian === 'self_healing') {
+    const detail = l.detail || '';
+    const adaGagal = /[1-9]\d*\s+gagal/i.test(detail);
+    const nolPulih = /^0\s+chunk\s+dipulihkan/i.test(detail.trim());
+    return adaGagal && nolPulih;
+  }
+  return false;
+}
+
 export default function ActivityLogPanel({ log }: ActivityLogPanelProps) {
   const [filter, setFilter] = useState<FilterLog>('semua');
   const [cari, setCari] = useState('');
@@ -24,7 +35,7 @@ export default function ActivityLogPanel({ log }: ActivityLogPanelProps) {
     let pemulihan = 0;
     let operasi = 0;
     for (const l of log) {
-      if (kejadianBermasalah(l.jenis_kejadian)) masalah += 1;
+      if (logBermasalah(l)) masalah += 1;
       else if (l.jenis_kejadian === 'self_healing' || l.jenis_kejadian === 'node_hidup')
         pemulihan += 1;
       else operasi += 1;
@@ -35,8 +46,10 @@ export default function ActivityLogPanel({ log }: ActivityLogPanelProps) {
   const logTersaring = useMemo(() => {
     const q = cari.trim().toLowerCase();
     return log.filter((l) => {
-      const bermasalah = kejadianBermasalah(l.jenis_kejadian);
-      const pulih = l.jenis_kejadian === 'self_healing' || l.jenis_kejadian === 'node_hidup';
+      const bermasalah = logBermasalah(l);
+      const pulih =
+        !bermasalah &&
+        (l.jenis_kejadian === 'self_healing' || l.jenis_kejadian === 'node_hidup');
 
       if (filter === 'masalah' && !bermasalah) return false;
       if (filter === 'pemulihan' && !pulih) return false;
@@ -120,7 +133,7 @@ export default function ActivityLogPanel({ log }: ActivityLogPanelProps) {
       ) : (
         <ul className="mt-3 max-h-[340px] divide-y divide-obsidian-border/60 overflow-y-auto pr-1">
           {logTersaring.map((l, i) => {
-            const bermasalah = kejadianBermasalah(l.jenis_kejadian);
+            const bermasalah = logBermasalah(l);
 
             return (
               <li
