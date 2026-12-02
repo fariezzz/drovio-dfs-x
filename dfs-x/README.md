@@ -71,15 +71,14 @@ Pembagian peran:
 
 ### Menyalakan stack DFS-X
 
-Salin berkas konfigurasi awal bila belum ada, lalu nyalakan stack default (1 master dan 3 data node) dari folder `dfs-x/`:
+Nyalakan stack default (1 master dan 3 data node) langsung dari folder `dfs-x/` menggunakan parameter bawaan di `docker-compose.yml`:
 
 ```bash
 cd dfs-x
-cp config/.env.example config/.env
-docker compose up -d
+docker compose up -d --build
 ```
 
-Bila memakai berkas lingkungan kustom atau ingin membangun ulang image:
+Bila ingin memakai berkas lingkungan kustom, salin `config/.env.example` menjadi `config/.env` (PowerShell/Bash: `cp config/.env.example config/.env`; Command Prompt: `copy config\.env.example config\.env`), lalu jalankan dengan `--env-file`:
 
 ```bash
 docker compose --env-file config/.env up -d --build

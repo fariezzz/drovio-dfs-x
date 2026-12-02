@@ -38,12 +38,12 @@ Seluruh hasil pengolahan berkas di antarmuka Drovio otomatis diarsipkan ke DFS-X
 
 ## 2. Prasyarat Sistem
 
-1. **Docker Desktop** (untuk menjalankan klaster master dan data node DFS-X)
-2. **Node.js** (v18.17.0 ke atas) dan **npm** (untuk antarmuka web dan dashboard `/dfsx`)
-3. **Python 3.10+** (untuk menjalankan skrip pengujian klaster di `dfs-x/tests/`)
-4. **FFmpeg & FFprobe** serta **yt-dlp** (untuk pengolahan media pada antarmuka Drovio)
+1. **Docker Desktop** (wajib, untuk menjalankan klaster master dan data node DFS-X)
+2. **Node.js** (v18.17.0 ke atas) dan **npm** (wajib, untuk antarmuka web dan dashboard `/dfsx`)
+3. **Python 3.10+** (wajib untuk menjalankan skrip pengujian klaster di `dfs-x/tests/`, tanpa dependensi eksternal karena hanya memakai pustaka standar Python)
+4. **FFmpeg & FFprobe** serta **yt-dlp** *(opsional, hanya dibutuhkan jika menggunakan fitur pengunduh dan konverter media pada antarmuka Drovio; tidak diperlukan untuk menjalankan klaster DFS-X, dashboard `/dfsx`, maupun seluruh skrip pengujian klaster)*
 
-Di Windows 11, dependensi media dapat dipasang lewat WinGet:
+Di Windows 11, dependensi media opsional tersebut dapat dipasang lewat WinGet:
 
 ```powershell
 winget install yt-dlp
@@ -52,17 +52,24 @@ winget install Gyan.FFmpeg
 
 ---
 
-## 3. Instalasi dan Menjalankan Aplikasi
+## 3. Instalasi dan Menjalankan Aplikasi dari Nol
 
 ### Langkah 1: Nyalakan klaster DFS-X (Master + 3 Data Node)
 
+Buka terminal di root folder proyek (hasil ekstrak arsip atau klon repositori), pastikan **Docker Desktop** sudah berjalan, lalu nyalakan stack default:
+
 ```bash
 cd dfs-x
-cp config/.env.example config/.env
-docker compose up -d
+docker compose up -d --build
 ```
 
-Verifikasi bahwa master aktif dan 3 data node hidup:
+Perintah di atas langsung menggunakan seluruh parameter bawaan yang sudah terpasang di `dfs-x/docker-compose.yml`. Bila ingin menyesuaikan parameter klaster, salin dulu `config/.env.example` menjadi `config/.env` (PowerShell/Bash: `cp config/.env.example config/.env`; Command Prompt: `copy config\.env.example config\.env`), lalu jalankan:
+
+```bash
+docker compose --env-file config/.env up -d --build
+```
+
+Verifikasi bahwa master aktif dan ketiga data node sudah terhubung (`node_hidup` bernilai `3`):
 
 ```bash
 curl http://127.0.0.1:9100/health
@@ -70,7 +77,7 @@ curl http://127.0.0.1:9100/health
 
 ### Langkah 2: Jalankan aplikasi web Drovio dan dashboard monitoring
 
-Kembali ke root repositori, lalu bangun dan jalankan aplikasi Next.js:
+Kembali ke root folder proyek (`cd ..`). Berkas `.env.local` bersifat opsional karena aplikasi secara bawaan sudah mengarah ke `http://127.0.0.1:9100` dengan `DFSX_ENABLED=true`. Bangun dan jalankan aplikasi Next.js:
 
 ```bash
 npm install
@@ -82,6 +89,23 @@ Setelah berjalan:
 - Aplikasi utama Drovio dapat dibuka di `http://127.0.0.1:48888`
 - Dashboard monitoring DFS-X dapat dibuka di `http://127.0.0.1:48888/dfsx`
 - Status sistem dapat diperiksa lewat `GET http://127.0.0.1:48888/api/dfsx/status`
+
+### Langkah 3: Verifikasi cepat dan cara menghentikan sistem
+
+Untuk memverifikasi fungsi inti (upload, deduplikasi, versioning `v1-v3`, dan rollback) dalam hitungan detik tanpa perlu membuat 100 berkas dummy 5 Gigabyte (GB) terlebih dahulu, jalankan:
+
+```bash
+npm test
+python dfs-x/tests/test_dedup_versioning.py --ukuran-mb 16 --ulangi 3
+```
+
+Untuk menghentikan klaster DFS-X setelah selesai digunakan:
+
+```bash
+cd dfs-x
+docker compose down          # hentikan container, pertahankan volume data
+docker compose down -v       # hentikan container dan bersihkan seluruh volume data
+```
 
 ---
 
