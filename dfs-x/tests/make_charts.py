@@ -16,10 +16,20 @@ MARGIN_ATAS = 62
 MARGIN_KANAN = 150
 
 WARNA = ["#8B7CFF", "#10B981", "#F43F5E", "#F59E0B", "#38BDF8"]
-WARNA_KISI = "#2A3039"
-WARNA_TEKS = "#E2E2E6"
-WARNA_REDUP = "#B4B1BF"
-WARNA_KANVAS = "#0D0F12"
+# Tema terang, cocok untuk makalah cetak.
+WARNA_KISI = "#D9DEE6"
+WARNA_TEKS = "#1F2430"
+WARNA_REDUP = "#5B6472"
+WARNA_KANVAS = "#FFFFFF"
+
+def fmt(nilai: float, desimal: int = 2) -> str:
+    """Format angka dengan koma desimal (Indonesia)."""
+    return f"{nilai:.{desimal}f}".replace(".", ",")
+
+def fmt_ringkas(nilai: float) -> str:
+    """Format angka, hapus nol di belakang, pakai koma desimal."""
+    s = f"{nilai:.2f}".rstrip("0").rstrip(".")
+    return (s.replace(".", ",") or "0")
 
 def _esc(teks: str) -> str:
     return (
@@ -75,7 +85,7 @@ class Kanvas:
                 f'<line x1="{self.x0}" y1="{y:.1f}" x2="{self.x1}" y2="{y:.1f}"'
                 f' stroke="{WARNA_KISI}" stroke-width="1"/>'
             )
-            teks = f"{nilai:.2f}".rstrip("0").rstrip(".") if maks < 10 else f"{nilai:.0f}"
+            teks = fmt_ringkas(nilai) if maks < 10 else f"{nilai:.0f}"
             self.bagian.append(
                 f'<text x="{self.x0 - 8}" y="{y + 4:.1f}" fill="{WARNA_REDUP}"'
                 f' font-size="11" font-family="JetBrains Mono, monospace"'
@@ -166,7 +176,7 @@ class Kanvas:
                     f'<rect x="{x:.1f}" y="{y:.1f}" width="{lebar_isi:.1f}"'
                     f' height="{tinggi:.1f}" rx="2" fill="{warna}"/>'
                 )
-                teks = f"{nilai:.2f}".rstrip("0").rstrip(".") or "0"
+                teks = fmt_ringkas(nilai)
                 self.bagian.append(
                     f'<text x="{x + lebar_isi / 2:.1f}" y="{y - 6:.1f}"'
                     f' fill="{WARNA_TEKS}" font-size="10.5"'
@@ -217,7 +227,10 @@ class Kanvas:
                     )
 
         # Label digeser ke samping, bukan ditumpuk, agar urutannya tidak terbalik.
-        JARAK_MINIMUM = 13.0
+        # Jarak minimum diperbesar (13 -> 24) dan label dijauhkan dari titik
+        # (11 -> 15 px ke atas) supaya label yang berdekatan (mis. 0,27 dan
+        # 0,20) tidak saling menimpa garis.
+        JARAK_MINIMUM = 24.0
         for indeks in range(max((len(s) for s in seri), default=0)):
             kandidat = []
             for indeks_seri, nilai_seri in enumerate(seri):
@@ -243,17 +256,17 @@ class Kanvas:
                     else:
                         # Sebarkan label ke kiri dan kanan titiknya.
                         geser = posisi - (jumlah_label - 1) / 2
-                        dx = geser * 34.0
+                        dx = geser * 42.0
                         jangkar = (
                             "middle" if abs(geser) < 0.01 else ("end" if geser < 0 else "start")
                         )
-                    y_label = max(y - 11, self.y1 + 10)
+                    y_label = max(y - 15, self.y1 + 10)
                     x_label = min(max(x + dx, self.x0 + 4), self.x1 - 4)
                     self.bagian.append(
                         f'<text x="{x_label:.1f}" y="{y_label:.1f}"'
                         f' fill="{WARNA[indeks_seri % len(WARNA)]}"'
                         f' font-size="10.5" font-family="JetBrains Mono, monospace"'
-                        f' text-anchor="{jangkar}">{nilai:.2f}</text>'
+                        f' text-anchor="{jangkar}">{fmt(nilai)}</text>'
                     )
 
     def catatan(self, teks: str) -> None:
@@ -305,14 +318,15 @@ def grafik_skalabilitas(dibuat: list[str]) -> None:
     k.legenda(["Upload", "Download"])
     dibuat.append(k.simpan("skalabilitas_throughput.svg"))
 
-    # Ikutkan garis ideal ke batas atas sumbu agar tidak keluar kerangka.
-    ideal = [float(b["jumlah_node_hidup"]) for b in baris]
-    maks_s = batas_bulat(max(s_up + s_down + ideal + [1]) * 1.1)
+    # Garis ideal dihapus: paralelisme klien terkunci di 4 sehingga
+    # speedup ideal linear sampai 16 tidak realistis. Batas atas sumbu
+    # kini hanya mengikuti data terukur.
+    maks_s = batas_bulat(max(s_up + s_down + [1]) * 1.1)
     k = Kanvas("Speedup per Jumlah Data Node", "Speedup S", "Konfigurasi node")
     k.kerangka(maks_s, label, "(kali)", gaya_x="titik")
-    k.catatan("S = T sekuensial / T paralel. Garis putus-putus adalah speedup ideal.")
-    k.garis([s_up, s_down, ideal], maks_s, len(baris), putus=2)
-    k.legenda(["Upload", "Download", "Ideal (linear)"])
+    k.catatan("S = T sekuensial / T paralel.")
+    k.garis([s_up, s_down], maks_s, len(baris))
+    k.legenda(["Upload", "Download"])
     dibuat.append(k.simpan("skalabilitas_speedup.svg"))
 
     maks_e = batas_bulat(max(e_up + e_down + [1.0]) * 1.1)
@@ -340,8 +354,8 @@ def grafik_deduplikasi(dibuat: list[str]) -> None:
     maks = batas_bulat(max(nilai + [1]) * 1.15)
     k.kerangka(maks, ["Direferensikan", "Fisik unik", "Dihemat"], "(MB)")
     k.catatan(
-        f"Rasio deduplikasi {r['rasio_deduplikasi']}x,"
-        f" penghematan {r['persen_hemat']}% dari total chunk direferensikan."
+        f"Rasio deduplikasi {fmt(r['rasio_deduplikasi'])}x,"
+        f" penghematan {fmt(r['persen_hemat'])}% dari total chunk direferensikan."
     )
     # Warna per kategori tanpa legenda karena label sudah di sumbu X.
     k.batang([nilai], maks, 3, warna_per_slot=True)
@@ -382,21 +396,39 @@ def grafik_massal(dibuat: list[str]) -> None:
     up = data["upload_massal"]
     down = data["download_massal"]
 
-    k = Kanvas(
-        "Throughput dan Latency Upload Dibanding Download",
-        "Nilai terukur",
-        "Metrik",
-    )
+    # Throughput dan latensi dipisah menjadi dua panel bertumpuk karena
+    # satuannya berbeda (MB/s berbanding detik); mencampurnya di satu
+    # sumbu membuat batang latensi tidak terlihat.
+    k1 = Kanvas("Throughput Upload Dibanding Download", "Throughput", "Arah")
     nilai_tp = [up["throughput_mbps"], down["throughput_mbps"]]
-    nilai_lat = [up["latensi_rata"], down["latensi_rata"]]
-    maks = batas_bulat(max(nilai_tp + nilai_lat + [1]) * 1.15)
-    k.kerangka(maks, ["Throughput (MB/s)", "Latency rata (detik)"], "")
-    k.catatan(
+    maks_tp = batas_bulat(max(nilai_tp + [1]) * 1.15)
+    k1.kerangka(maks_tp, ["Upload", "Download"], "(MB/s)")
+    k1.catatan(
         f"{up['jumlah_berkas']} berkas, {down['hash_cocok']} lolos verifikasi hash SHA-256."
     )
-    k.batang([[nilai_tp[0], nilai_lat[0]], [nilai_tp[1], nilai_lat[1]]], maks, 2)
-    k.legenda(["Upload", "Download"])
-    dibuat.append(k.simpan("massal_throughput_latency.svg"))
+    k1.batang([nilai_tp], maks_tp, 2, warna_per_slot=True)
+    k1.legenda(["Upload", "Download"])
+
+    k2 = Kanvas("Latensi Rata-rata Upload Dibanding Download", "Latensi rata-rata", "Arah")
+    nilai_lat = [up["latensi_rata"], down["latensi_rata"]]
+    maks_lat = batas_bulat(max(nilai_lat + [1]) * 1.15)
+    k2.kerangka(maks_lat, ["Upload", "Download"], "(detik)")
+    k2.batang([nilai_lat], maks_lat, 2, warna_per_slot=True)
+    k2.legenda(["Upload", "Download"])
+
+    # Gabungkan dua panel menjadi satu SVG 760x840.
+    siapkan_folder_hasil()
+    path = os.path.join(DIR_GRAFIK, "massal_throughput_latency.svg")
+    isi = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{LEBAR}"'
+        f' height="{TINGGI * 2}" viewBox="0 0 {LEBAR} {TINGGI * 2}">'
+        + "".join(k1.bagian)
+        + f'<g transform="translate(0,{TINGGI})">' + "".join(k2.bagian) + "</g>"
+        + "</svg>"
+    )
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(isi)
+    dibuat.append(path)
 
 def main() -> int:
     siapkan_folder_hasil()

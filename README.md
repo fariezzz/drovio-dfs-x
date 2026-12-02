@@ -1,192 +1,175 @@
-# Drovio : All-in-One Media Downloader, File Converter & Compressor
+# Drovio DFS-X
 
-Drovio adalah aplikasi web serbaguna untuk kebutuhan pengunduhan media dari berbagai platform publik, pemotongan durasi video secara visual interaktif, konversi antar format media dan dokumen, serta kompresi berbagai jenis berkas secara mandiri pada lingkungan lokal komputer Windows 11.
+**Drovio: Self-Healing Distributed File Storage dengan Deduplikasi, Consistency Control, Versioning, dan Replikasi Adaptif Berbasis Monitoring Real-Time**
+
+Repositori ini memuat implementasi lengkap **Drovio Cloud-based Distributed File Storage (DFS-X)**, yaitu sistem penyimpanan berkas terdistribusi berbasis komputasi awan yang terintegrasi dengan antarmuka web pengelolaan media, kompresi, konversi berkas, dan dashboard pemantauan real-time.
+
+| Keterangan | Isi |
+| --- | --- |
+| Mata kuliah | Komputasi Paralel dan Terdistribusi, Tema 5 |
+| Jenis proyek | Ujian Akhir Semester (UAS) Ganjil 2026/2027 |
+| Penulis | Muhammad Fariez Riziq Ilham, Nomor Induk Mahasiswa (NIM) 247006111146 |
+| Program studi | Informatika, Fakultas Teknik, Universitas Siliwangi (Kelas E, Kelompok 2) |
+| Dosen pengampu | Ir. Randi Rizal, Ph.D. |
+
+Untuk dokumentasi teknis mendalam mengenai arsitektur klaster, kontrak Application Programming Interface (API), skrip pengujian performa, serta rincian hasil uji resmi, lihat [dfs-x/README.md](dfs-x/README.md).
 
 ---
 
-## 1. Ikhtisar Fitur
+## 1. Ikhtisar Sistem
 
-### A. Pengunduh Media (Media Downloader)
-- **Universal URL Input:** Mendukung tautan publik dari YouTube, TikTok, Instagram, X (Twitter), Facebook, Reddit, Pinterest, SoundCloud, serta tautan berkas media langsung.
-- **Mode Satu Tautan & Banyak Tautan (Batch):** 
-  - Mode Satu Tautan: Analisis metadata lengkap, estimasi ukuran berkas, pemilihan resolusi, serta pengaturan pemotong durasi dan subtitle.
-  - Mode Banyak Tautan (Batch): Memeriksa beberapa tautan sekaligus, menyediakan kontrol global untuk menyamakan resolusi seluruh berkas dalam satu klik, atau mengatur format dan kualitas tiap media secara independen sebelum antrean dimulai.
-- **Pilihan Kualitas Video (MP4):** Kualitas Terbaik, 1080p Full HD, 720p HD, 480p SD dilengkapi perkiraan ukuran berkas.
-- **Ekstraksi Audio (MP3):** Kualitas Terbaik (~320 kbps), 256 kbps, 192 kbps, 128 kbps melalui FFmpeg.
-- **Sematkan Subtitle (Subtitle Embedding):** Opsi deteksi dan penyematan trek subtitle resmi atau otomatis ke dalam wadah video MP4.
-- **Pelacakan Kemajuan Real-time:** Menampilkan persentase akurat, ukuran terunduh, kecepatan transfer, dan perkiraan waktu sisa (ETA).
+### A. Lapisan Penyimpanan Terdistribusi (DFS-X)
+- **Klaster Master dan Data Node:** 1 master node (port `9100`, metadata SQLite mode Write-Ahead Logging (WAL)) dan 3 data node default (port `9101` dan seterusnya) yang dapat diskalakan hingga 16 node lewat profil Docker Compose (`n4`, `n8`, `n16`).
+- **Chunking 4 Megabyte (MB) dan Verifikasi Secure Hash Algorithm 256-bit (SHA-256):** Setiap berkas dipecah menjadi chunk 4 MB dan diverifikasi keutuhannya dengan SHA-256 saat diunduh kembali.
+- **Deduplikasi Tingkat Chunk:** Chunk dengan hash SHA-256 identik tidak ditulis ulang ke disk, cukup menambah referensi pada metadata master.
+- **Consistency Control dan Versioning Linear:** Faktor replikasi 2 dan replika minimum 2 memastikan penulisan baru hanya disahkan setelah kedua salinan tersimpan. Unggahan dengan nama sama membuat versi linear (`v1`, `v2`, `v3`) lengkap dengan rollback instan.
+- **Replikasi Adaptif dan Self-Healing:** Penempatan chunk menghindari node yang melewati ambang penuh `85%`. Heartbeat setiap 5 detik dan ambang mati 15 detik memicu pemulihan replika otomatis saat data node mati.
+- **Dashboard Monitoring Real-Time (`/dfsx`):** Menampilkan status klaster, 4 Key Performance Indicator (KPI) utama, distribusi beban per node, tren sesi, status setiap data node, analisis deduplikasi, browser berkas dengan rollback versi, peta replika chunk, serta log aktivitas melalui `GET /api/dfsx/status`.
 
-### B. Pemotong Video Visual Interaktif (Interactive Video Trimmer)
-- **Pemutar Video Aktual:** Memutar aliran video asli secara langsung di peramban, lengkap dengan kendali putar/jeda, bisukan audio, dan mode pengulangan (*looping*).
-- **Pembatasan Rentang Otomatis:** Pemutaran video dibatasi secara ketat di dalam rentang potongan yang dipilih. Video otomatis berhenti atau mengulang saat mencapai batas akhir tanpa bocor ke adegan di luar seleksi.
-- **Timeline Filmstrip Presisi:** Dilengkapi jejeran frame video asli, penanda rentang berwarna cyan, handle geser ganda dengan grip 3 titik, penunjuk playhead, serta balon tooltip penunjuk waktu hingga desimal detik (`mm:ss.s`).
-- **Sinkronisasi Audio-Video Sempurna:** Menggunakan `--force-keyframes-at-cuts` dan normalisasi timestamp PTS/DTS sekunder pasca-unduh (`resyncAudioVideoIfNecessary`) untuk mencegah pergeseran suara (*audio desync*) dari gambar.
-- **Pembersihan Otomatis Berkas Preview:** Berkas aliran pratinjau sementara otomatis dihapus seketika saat pengguna mengklik tombol unduh untuk menghemat ruang disk.
-
-### C. Konverter Format Berkas (File Converter)
-- **Konversi Video:** Mengubah format berkas menjadi MP4, WebM, MKV, GIF Animasi, atau mengekstrak audionya menjadi MP3.
-- **Konversi Audio:** Konversi antar format MP3, WAV (lossless kualitas CD), M4A (standar Apple), OGG, dan FLAC (lossless studio).
-- **Konversi Gambar:** Konversi cepat gambar ke format PNG, JPG, WebP, dan AVIF melalui engine Sharp.
-- **Gambar ke Dokumen PDF:** Menggabungkan dan mengonversi berkas gambar langsung menjadi dokumen PDF standar melalui PDF-Lib.
-
-### D. Kompresor Berkas (File Compressor)
-- **Kompresi Gambar:** Mengoptimalkan ukuran berkas JPEG, PNG, WebP, AVIF, dan TIFF dengan pengaturan level kompresi serta opsi resolusi maksimal.
-- **Kompresi Dokumen PDF:** Pemadatan tabel objek (Object Streams FlateDecode), pembersihan metadata, dan re-kompresi gambar tertanam.
-- **Kompresi Media:** Transcoding video adaptif CRF H.264 dan audio MP3 via FFmpeg.
-- **Kompresi Berkas Generik:** Pengemasan berkas ke dalam arsip GZIP (.gz).
-
-### E. Mesin Pembersihan Otomatis (Auto-Cleanup Engine)
-- **Pekerja Latar Belakang Berkala:** Memindai direktori `downloads/`, `downloads/compressed/`, `downloads/converted/`, dan `downloads/previews/` secara berkala.
-- **Pilihan Retensi Fleksibel:** Pengaturan batas usia simpan berkas dapat diubah langsung dari antarmuka (15 Menit, 30 Menit, 1 Jam [Bawaan], 3 Jam, 6 Jam, 24 Jam, atau Simpan Selamanya).
-- **Pembersihan Manual Instan:** Tombol *Bersihkan Sekarang* untuk membebaskan ruang disk seketika.
-- **Proteksi Berkas Aktif:** Berkas yang sedang dalam proses pengunduhan (`.part`, `.ytdl`) dilindungi dari penghapusan.
-
-### F. Antarmuka Pengguna & Kemudahan Berbagi
-- **Tema Gelap & Terang:** Tersedia tombol pengganti tema dengan palet Obsidian yang nyaman di mata, tersimpan di penyimpanan lokal tanpa efek kedip (*anti-flicker*).
-- **Bilah Navigasi Cepat Mobile:** Tata letak khusus layar HP dengan 4 tab cepat: `[Unduh]`, `[Kompres]`, `[Konversi]`, dan `[Riwayat]`.
-- **Dukungan Web Share API:** Tombol bagikan langsung memicu menu share bawaan ponsel pintar (WhatsApp, Telegram, dsb.) atau menyalin tautan unduhan ke papan klip di desktop.
-- **Riwayat Privat per Sesi:** Riwayat dan berkas unduhan hanya dikaitkan dengan sesi browser pemiliknya melalui cookie HTTP-only. Pengguna atau browser lain tidak dapat melihat, membatalkan, atau mengambil riwayat dan berkas tersebut.
+### B. Antarmuka Aplikasi Klien Drovio
+Seluruh hasil pengolahan berkas di antarmuka Drovio otomatis diarsipkan ke DFS-X dan dilayani kembali dari klaster terdistribusi tersebut:
+- **Kompresor Berkas:** Optimasi gambar (Joint Photographic Experts Group (JPEG), Portable Network Graphics (PNG), WebP, AVIF, TIFF), dokumen Portable Document Format (PDF), video/audio (FFmpeg), dan berkas generik (GZIP).
+- **Konverter Format Berkas:** Konversi antar format gambar (termasuk gambar ke PDF), video (`mp4`, `webm`, `mkv`, `gif`, `mp3`), dan audio (`mp3`, `wav`, `m4a`, `ogg`, `flac`).
+- **Pengunduh Media dan Pemotong Video:** Pengunduh tautan media publik (`yt-dlp` dan FFmpeg), mode batch, serta pemotong durasi visual. *(Catatan jujur: pengujian `yt-dlp` dari ujung ke ujung belum dilakukan.)*
+- **Pembersihan Area Kerja Lokal:** Mesin pembersihan berkala menjaga folder sementara `downloads/` tetap bersih dengan retensi fleksibel dan riwayat privat per sesi browser.
+- **Tema Gelap/Terang dan Navigasi Responsif:** Mendukung tema gelap dan terang tanpa kedip serta bilah navigasi mobile 5 tab (Unduh, Kompres, Konversi, Riwayat, dan DFS-X).
 
 ---
 
 ## 2. Prasyarat Sistem
 
-1. **Node.js** (v18.17.0 ke atas) & **npm**
-2. **yt-dlp** (Mesin ekstraksi media)
-3. **FFmpeg & FFprobe** (Mesin pemrosesan stream dan transcoding)
+1. **Docker Desktop** (untuk menjalankan klaster master dan data node DFS-X)
+2. **Node.js** (v18.17.0 ke atas) dan **npm** (untuk antarmuka web dan dashboard `/dfsx`)
+3. **Python 3.10+** (untuk menjalankan skrip pengujian klaster di `dfs-x/tests/`)
+4. **FFmpeg & FFprobe** serta **yt-dlp** (untuk pengolahan media pada antarmuka Drovio)
 
-### Pemasangan Dependensi di Windows 11
-
-Buka **PowerShell** atau **Windows Terminal**, lalu pasang dependensi sistem melalui WinGet:
+Di Windows 11, dependensi media dapat dipasang lewat WinGet:
 
 ```powershell
-# Pasang yt-dlp
 winget install yt-dlp
-
-# Pasang FFmpeg
 winget install Gyan.FFmpeg
 ```
 
-Drovio memiliki pemindai otomatis bawaan yang mendeteksi biner WinGet di `%LOCALAPPDATA%\Microsoft\WinGet\Packages` tanpa perlu mengatur ulang variabel `PATH` Windows secara manual.
-
 ---
 
-## 3. Instalasi & Menjalankan Aplikasi
+## 3. Instalasi dan Menjalankan Aplikasi
 
-1. Pasang dependensi proyek:
-   ```bash
-   npm install
-   ```
+### Langkah 1: Nyalakan klaster DFS-X (Master + 3 Data Node)
 
-2. Bangun aplikasi untuk produksi:
-   ```bash
-   npm run build
-   ```
+```bash
+cd dfs-x
+cp config/.env.example config/.env
+docker compose up -d
+```
 
-3. Jalankan server aplikasi:
-   - **Melalui Terminal:**
-     ```bash
-     npm run start
-     ```
-   - **Melalui Skrip Windows 1-Klik:**
-     Jalankan berkas `start-drovio.bat` untuk memulai server dan membuka peramban secara otomatis pada alamat `http://127.0.0.1:48888`.
-     Untuk menghentikan server, jalankan `stop-drovio.bat`.
+Verifikasi bahwa master aktif dan 3 data node hidup:
+
+```bash
+curl http://127.0.0.1:9100/health
+```
+
+### Langkah 2: Jalankan aplikasi web Drovio dan dashboard monitoring
+
+Kembali ke root repositori, lalu bangun dan jalankan aplikasi Next.js:
+
+```bash
+npm install
+npm run build
+npm run start
+```
+
+Setelah berjalan:
+- Aplikasi utama Drovio dapat dibuka di `http://127.0.0.1:48888`
+- Dashboard monitoring DFS-X dapat dibuka di `http://127.0.0.1:48888/dfsx`
+- Status sistem dapat diperiksa lewat `GET http://127.0.0.1:48888/api/dfsx/status`
 
 ---
 
 ## 4. Konfigurasi Lingkungan (`.env.local`)
 
-Salin berkas `.env.example` menjadi `.env.local` dan sesuaikan parameter berikut jika diperlukan:
+Salin [.env.example](.env.example) menjadi `.env.local` pada root repositori bila ingin menyesuaikan parameter berikut:
 
 ```env
-# Direktori penyimpanan berkas hasil unduhan
+# Direktori kerja sementara dan batas proses Drovio
 DOWNLOAD_DIR=./downloads
-
-# Batas maksimal unduhan aktif bersamaan (default: 1)
 MAX_CONCURRENT_DOWNLOADS=1
-
-# Batas durasi maksimal media dalam menit (0 = tanpa batas)
 MAX_DURATION_MINUTES=180
-
-# Retensi pembersihan otomatis dalam menit (default: 60)
 AUTO_CLEANUP_MINUTES=60
-
-# Port dan Host Server
 PORT=48888
 HOST=0.0.0.0
 
-# Path kustom biner eksekusi (opsional jika tidak di direktori standar)
-# YTDLP_PATH=C:\path\ke\yt-dlp.exe
-# FFMPEG_PATH=C:\path\ke\ffmpeg.exe
+# Integrasi penyimpanan terdistribusi DFS-X
+DFSX_MASTER_URL=http://127.0.0.1:9100
+DFSX_ENABLED=true
+DFSX_PRUNE_LOCAL=false
+DFSX_TIMEOUT_MS=600000
+DFSX_STATE_DIR=./state
 ```
 
----
-
-## 5. Keamanan & Privasi
-
-- **Proteksi Anti-SSRF:** Memvalidasi seluruh URL masukan dan secara tegas menolak alamat loopback (`127.0.0.1`, `localhost`), alamat jaringan privat (RFC 1918: `10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`), alamat tautan lokal, dan skema protokol di luar HTTP/HTTPS.
-- **Sanitasi Nama Berkas Windows:** Membersihkan karakter terlarang (`\ / : * ? " < > |`) serta nama perangkat yang dilindungi sistem Windows (`CON, PRN, AUX, NUL, COM1-9, LPT1-9`).
-- **Pencegahan Directory Traversal:** Setiap akses berkas diverifikasi secara ketat agar tidak keluar dari direktori penyimpanan yang diizinkan.
-- **Eksekusi Aman Child Process:** Menggunakan `spawn` dengan parameter array eksplisit dan `shell: false` untuk mencegah injeksi perintah shell.
-- **Tanpa Penyimpanan Kredensial:** Aplikasi tidak meminta, memproses, atau menyimpan kata sandi akun sosial, token otentikasi, maupun kuki peramban pengguna.
+Konfigurasi parameter klaster DFS-X (`CHUNK_SIZE_MB`, `REPLICATION_FACTOR`, `MIN_REPLICAS`, `HEARTBEAT_INTERVAL_SECONDS`, dan lainnya) diatur terpisah di `dfs-x/config/.env` (lihat [dfs-x/config/.env.example](dfs-x/config/.env.example)).
 
 ---
 
-## 6. Pengujian Otomatis
+## 5. Ringkasan Hasil Uji Terverifikasi
 
-Jalankan seluruh rangkaian pengujian terintegrasi untuk memverifikasi fungsionalitas dan keamanan:
+Pengujian resmi dijalankan pada satu laptop ASUS VivoBook M1403QA (AMD Ryzen 5 5600H 6 core, Random Access Memory (RAM) 16 Gigabyte (GB), Windows 11, Docker Desktop) sebagai simulasi klaster container:
+
+- **Uji Massal (100 berkas x 50 MB, 3 node):** 100/100 upload berhasil (`184,74` detik, `27,07` Megabyte per detik (MB/s), latensi rata-rata `7,35` detik) dan 100/100 download berhasil dengan seluruh hash SHA-256 cocok (`22,01` detik, `227,18` MB/s, latensi rata-rata `0,79` detik).
+- **Uji Fault Tolerance (`datanode-2` dimatikan):** Deteksi node mati dalam `16,12` detik (ambang `15` detik), `175` chunk dipulihkan otomatis (`0` gagal) dalam `46,45` detik, dan `20/20` download saat node mati lolos verifikasi hash.
+- **Uji Skalabilitas (2, 4, 8, dan 16 node) & Deduplikasi:** Hasil lengkap, analisis efek cache pada efisiensi di atas 1, perbedaan baseline antar-run, bottleneck serialisasi upload di master, serta saturasi download di sekitar `282 MB/s` terdokumentasi rinci di [dfs-x/README.md](dfs-x/README.md).
+
+---
+
+## 6. Pengujian Otomatis dan Pemeriksaan Kode
 
 ```bash
-# Menjalankan rangkaian unit test
+# Menjalankan 25 unit test aplikasi dan logika inti DFS-X
 npm test
 
-# Memeriksa integritas tipe TypeScript
-npx tsc -b
+# Memeriksa validitas tipe TypeScript
+npx tsc --noEmit
 ```
+
+Untuk menjalankan skrip pengujian klaster (upload massal, skalabilitas, fault tolerance, deduplikasi, dan pembangkitan grafik), ikuti panduan pada Bagian 6 di [dfs-x/README.md](dfs-x/README.md).
 
 ---
 
-## 7. Struktur Direktori Proyek
+## 7. Keamanan dan Privasi
+
+- **Proteksi Anti-Server-Side Request Forgery (SSRF):** Validasi Uniform Resource Locator (URL) dan resolusi Domain Name System (DNS) menolak protokol non-Hypertext Transfer Protocol (HTTP)/HTTPS, loopback, dan alamat jaringan privat.
+- **Sanitasi Nama Berkas dan Path:** Membersihkan karakter terlarang Windows, membatasi panjang byte UTF-8, dan mencegah directory traversal.
+- **Eksekusi Aman Proses Anak:** Menggunakan `spawn` dengan argumen array dan `shell: false`.
+- **Berkas Rahasia Terisolasi:** Berkas konfigurasi lokal dan kredensial (`.env.local`, `data/youtube-cookies.txt`, `bin/`, `downloads/`, `state/*.json`) diabaikan oleh Git melalui `.gitignore`.
+
+---
+
+## 8. Struktur Direktori Proyek
 
 ```text
-├── downloads/              # Direktori penyimpanan lokal berkas unduhan
-│   ├── compressed/         # Berkas hasil kompresi
-│   ├── converted/          # Berkas hasil konversi
-│   └── previews/           # Berkas cache pemutar video pratinjau (auto-cleanup)
+├── dfs-x/                          # Inti layanan DFS-X (Python standard library & Docker)
+│   ├── common/                     # Modul bersama (dfsx_core.py, http_mini.py)
+│   ├── master/                     # Master node & metadata SQLite WAL
+│   ├── datanode/                   # Layanan penyimpanan chunk & heartbeat
+│   ├── config/.env.example         # Parameter klaster DFS-X
+│   ├── tests/                      # Skrip uji performa, data hasil raw/, dan grafik charts/
+│   ├── docker-compose.yml          # Orkestrasi 1 master + 3 sampai 16 data node
+│   └── README.md                   # Dokumentasi teknis lengkap DFS-X
 ├── src/
 │   ├── app/
-│   │   ├── api/            # Route handler API Next.js (jobs, compress, convert, stream)
-│   │   ├── globals.css     # Styling global & token warna tema
-│   │   ├── layout.tsx      # Root layout & script tema anti-flicker
-│   │   └── page.tsx        # Halaman utama aplikasi terpadu
-│   ├── components/         # Komponen antarmuka pengguna React
-│   │   ├── ActiveJobCard.tsx
-│   │   ├── BatchActiveJobsCard.tsx
-│   │   ├── FileCompressorSection.tsx
-│   │   ├── FileConverterSection.tsx
-│   │   ├── InteractiveVideoTrimmer.tsx
-│   │   ├── MediaPreviewCard.tsx
-│   │   ├── Navbar.tsx
-│   │   ├── RecentDownloadsList.tsx
-│   │   └── UrlInputSection.tsx
-│   └── lib/                # Layanan logika bisnis inti
-│       ├── cleanup-service.ts
-│       ├── config.ts
-│       ├── job-queue.ts
-│       ├── media-service.ts
-│       ├── preview-service.ts
-│       ├── security.ts
-│       ├── types.ts
-│       ├── compressor/     # Layanan kompresi (gambar, pdf, media, generik)
-│       └── converter/      # Layanan konversi format berkas
-├── tests/                  # Rangkaian pengujian otomatis
-├── start-drovio.bat        # Skrip peluncuran Windows 1-klik
-├── stop-drovio.bat         # Skrip penghentian server Windows
+│   │   ├── dfsx/page.tsx           # Halaman dashboard monitoring real-time (/dfsx)
+│   │   ├── api/                    # Route handler API (dfsx, jobs, compress, convert, media)
+│   │   ├── globals.css             # Token warna tema gelap/terang
+│   │   ├── layout.tsx              # Root layout
+│   │   └── page.tsx                # Antarmuka utama aplikasi Drovio
+│   ├── components/
+│   │   ├── dfsx/                   # Komponen dashboard monitoring (6 panel modular)
+│   │   └── ...                     # Komponen kompresor, konverter, pengunduh, dan navbar
+│   └── lib/
+│       ├── dfsx/                   # Adapter HTTP, registry, pengarsipan, dan format DFS-X
+│       ├── compressor/             # Layanan kompresi gambar, PDF, media, generik
+│       ├── converter/              # Layanan konversi format berkas
+│       └── ...                     # Konfigurasi, antrean pekerjaan, keamanan, cleanup
+├── tests/                          # Unit test otomatis (termasuk dfsx.test.mjs)
+├── .env.example                    # Contoh konfigurasi lingkungan aplikasi web
 └── package.json
 ```
-
----
-
-## 8. Lisensi & Catatan Penggunaan
-
-Aplikasi ini ditujukan untuk penggunaan utilitas personal pada perangkat pribadi. Hormati hak cipta dan ketentuan layanan dari masing-masing platform sumber saat mengunduh konten media publik.

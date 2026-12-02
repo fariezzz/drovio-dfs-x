@@ -70,3 +70,5 @@ __pycache__/
 # Data runtime dummy pengujian dan pemetaan berkas Drovio ke DFS-X
 /state/*.json
 dfsx-dummy/
+dfs-x/tests/make_charts_gelap_bak.py
+glosarium-drovio-dfsx.pdf

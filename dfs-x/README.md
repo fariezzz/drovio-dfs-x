@@ -1,20 +1,15 @@
-# DFS-X Drovio
+# Drovio DFS-X
 
-Sistem penyimpanan berkas terdistribusi dengan deduplikasi, consistency
-control, versioning, replikasi adaptif, dan self-healing berbasis
-monitoring real-time.
+**Drovio: Self-Healing Distributed File Storage dengan Deduplikasi, Consistency Control, Versioning, dan Replikasi Adaptif Berbasis Monitoring Real-Time**
 
-DFS-X adalah lapisan penyimpanan Drovio. Drovio tetap menjadi aplikasi
-pengunduh, pengonversi, dan pemampat media di lapisan atas, sedangkan
-seluruh berkas hasilnya disimpan dan diambil kembali dari DFS-X. Folder
-unduhan lokal hanya dipakai sebagai area kerja sementara.
+Cloud-based Distributed File Storage (DFS-X) adalah sistem penyimpanan berkas terdistribusi yang menjadi lapisan penyimpanan utama aplikasi Drovio. Drovio melayani pengolahan berkas (pengunduhan, konversi, dan kompresi) di lapisan antarmuka, sedangkan seluruh berkas hasil disimpan, direplikasi, diverifikasi, dan diambil kembali dari klaster DFS-X. Folder unduhan lokal hanya berfungsi sebagai area kerja sementara.
 
 | Keterangan | Isi |
 | --- | --- |
-| Mata kuliah | Komputasi Paralel dan Terdistribusi, 3 SKS |
-| Tugas | UAS ganjil 2026/2027, Tema 5: Cloud-based Distributed File Storage |
-| Kelompok | Kelompok 2 |
-| Penyusun | Muhammad Fariez Riziq Ilham, NIM 247006111146, Kelas E |
+| Mata kuliah | Komputasi Paralel dan Terdistribusi, 3 Satuan Kredit Semester (SKS) |
+| Tugas | Ujian Akhir Semester (UAS) Ganjil 2026/2027, Tema 5: Cloud-based Distributed File Storage |
+| Kelompok | Kelompok 2 (penulis tunggal) |
+| Penyusun | Muhammad Fariez Riziq Ilham, Nomor Induk Mahasiswa (NIM) 247006111146, Kelas E |
 | Program studi | Informatika, Fakultas Teknik, Universitas Siliwangi |
 | Dosen pengampu | Ir. Randi Rizal, Ph.D. |
 
@@ -22,52 +17,46 @@ unduhan lokal hanya dipakai sebagai area kerja sementara.
 
 ## 1. Arsitektur
 
-Sistem terdiri dari satu master node dan minimal tiga data node, masing
-masing berjalan sebagai container terpisah dengan volume penyimpanan
-sendiri.
+Klaster DFS-X terdiri dari satu master node dan data node yang jumlahnya dapat diskalakan. Konfigurasi default memakai 1 master node dan 3 data node, masing-masing berjalan sebagai container Docker terpisah dengan volume penyimpanan sendiri, dan dapat diskalakan hingga 16 data node melalui profil Docker Compose (`n4`, `n8`, dan `n16`).
 
-```
+```text
                    Drovio (Next.js, port 48888)
-                   src/lib/dfsx/  adapter penyimpanan
+                   Dashboard monitoring: /dfsx
+                   src/lib/dfsx/ adapter penyimpanan
                               |
                               v
         +---------------- Master node (port 9100) ----------------+
-        |  Metadata SQLite: berkas, versi, chunk, hash, replika   |
+        |  Metadata SQLite (WAL): berkas, versi, chunk, replika   |
         |  Penempatan chunk, consistency control, self-healing    |
         +---------------------------------------------------------+
             |                    |                     |
             v                    v                     v
       datanode-1           datanode-2            datanode-3
-      isi chunk            isi chunk             isi chunk
+      port 9101            port 9102             port 9103
+      isi chunk 4 MB       isi chunk 4 MB        isi chunk 4 MB
       heartbeat 5 detik    heartbeat 5 detik     heartbeat 5 detik
 ```
 
 Pembagian peran:
 
-- **Master node menyimpan metadata, bukan isi berkas.** Master mencatat
-  daftar berkas, nomor versi, urutan chunk, hash SHA-256, lokasi replika,
-  status node, dan log aktivitas. Isi chunk tidak pernah masuk ke basis
-  data master.
-- **Data node menyimpan isi chunk saja.** Data node tidak tahu apa pun
-  tentang berkas, versi, atau urutan chunk. Pengetahuan itu milik master.
-- **Pemulihan berjalan antar data node.** Saat self-healing, master hanya
-  memerintahkan node tujuan menarik chunk dari node sumber, sehingga isi
-  chunk tidak melewati master.
+- **Master node menyimpan metadata, bukan isi berkas.** Master mencatat daftar berkas, nomor versi, urutan chunk, hash Secure Hash Algorithm 256-bit (SHA-256), lokasi replika, status node, dan log aktivitas di SQLite dengan mode Write-Ahead Logging (WAL). Isi chunk tidak pernah masuk ke basis data master.
+- **Data node menyimpan isi chunk saja.** Data node tidak mengetahui berkas, versi, atau urutan chunk karena seluruh pemetaan tersebut dikelola master.
+- **Pemulihan berjalan antar data node.** Saat self-healing, master hanya memerintahkan node tujuan menarik chunk langsung dari node sumber yang masih hidup, sehingga isi chunk tidak perlu melintasi master.
 
 ### Pilihan teknologi dan alasannya
 
 | Aspek | Pilihan | Alasan |
 | --- | --- | --- |
-| Protokol antar-node | REST di atas HTTP | Lebih mudah diperiksa saat demo dengan curl dan dashboard, dan tidak memerlukan kompilasi stub seperti gRPC |
-| Bahasa layanan | Python, hanya pustaka standar | Image tetap kecil dan dapat dibangun tanpa akses PyPI, penting saat 16 node berjalan di satu laptop |
-| Metadata | SQLite dengan mode WAL | Cukup untuk satu master, tanpa layanan basis data tambahan |
-| Hash | SHA-256 | Dipakai sebagai identitas chunk sekaligus alat verifikasi keutuhan |
-| Orkestrasi | Docker Compose dengan profil | Jumlah node diubah lewat profil, tanpa berkas compose terpisah |
+| Protokol antar-node | Representational State Transfer (REST) melalui Hypertext Transfer Protocol (HTTP) | Lebih mudah diperiksa saat demo dengan `curl` dan dashboard, serta tidak memerlukan kompilasi stub seperti pada Remote Procedure Call (gRPC) |
+| Bahasa layanan | Python, hanya pustaka standar | Image Docker tetap kecil dan dapat dibangun tanpa dependensi eksternal, penting saat 16 node berjalan di satu mesin |
+| Metadata | SQLite dengan mode WAL | Ringan dan memadai untuk satu master tanpa layanan basis data tambahan |
+| Hash | SHA-256 | Dipakai sebagai identitas chunk sekaligus verifikasi keutuhan data saat baca |
+| Orkestrasi | Docker Compose dengan profil | Jumlah node dapat diubah lewat profil `n4`, `n8`, dan `n16` tanpa berkas compose terpisah |
 
-Keterbatasan desain yang disadari: master node adalah titik gagal tunggal.
-Bila master mati, metadata tidak dapat diakses walaupun isi chunk masih
-ada di data node. Replikasi master berada di luar ruang lingkup pekerjaan
-ini.
+### Batasan desain yang disadari
+
+- **Single point of failure pada master node:** Bila master mati, permintaan baca maupun tulis tidak dapat dilayani meskipun isi chunk masih tersimpan di data node. Replikasi master berada di luar ruang lingkup proyek ini.
+- **Simulasi klaster pada satu mesin:** Seluruh pengujian dijalankan pada satu laptop ASUS VivoBook M1403QA dengan prosesor AMD Ryzen 5 5600H 6 core, Random Access Memory (RAM) 16 Gigabyte (GB), sistem operasi Windows 11, dan Docker Desktop. Semua node adalah container di mesin yang sama, bukan 16 mesin fisik terpisah.
 
 ---
 
@@ -75,21 +64,28 @@ ini.
 
 ### Prasyarat
 
-- Docker Desktop aktif. Di WSL, perintah yang dipakai adalah `docker.exe`
-  bila integrasi WSL pada Docker Desktop tidak dinyalakan.
+- Docker Desktop aktif di Windows 11. Di Windows Subsystem for Linux (WSL), gunakan distro Ubuntu secara eksplisit (`wsl -d Ubuntu`) atau jalankan Docker langsung dari Windows secara native.
 - Python 3.10 atau lebih baru untuk menjalankan skrip pengujian dari host.
-- Ruang disk kosong. Pengujian 100 berkas berukuran 50 MB dengan faktor
-  replikasi 2 membutuhkan sekitar 15 GB termasuk replika.
+- Node.js 18.17 atau lebih baru untuk menjalankan aplikasi Drovio dan dashboard monitoring.
+- Ruang disk kosong yang cukup. Pengujian 100 berkas berukuran 50 Megabyte (MB) dengan faktor replikasi 2 membutuhkan sekitar 15 GB ruang disk termasuk replika.
 
-### Langkah menjalankan
+### Menyalakan stack DFS-X
+
+Salin berkas konfigurasi awal bila belum ada, lalu nyalakan stack default (1 master dan 3 data node) dari folder `dfs-x/`:
 
 ```bash
 cd dfs-x
 cp config/.env.example config/.env
+docker compose up -d
+```
+
+Bila memakai berkas lingkungan kustom atau ingin membangun ulang image:
+
+```bash
 docker compose --env-file config/.env up -d --build
 ```
 
-Periksa bahwa master hidup dan ketiga data node terdaftar:
+Periksa bahwa master hidup dan ketiga data node sudah terdaftar:
 
 ```bash
 curl http://127.0.0.1:9100/health
@@ -106,24 +102,24 @@ Keluaran yang diharapkan menunjukkan `node_hidup` bernilai 3:
 Menghentikan sistem:
 
 ```bash
-docker compose --env-file config/.env down          # hentikan container
-docker compose --env-file config/.env down -v       # hapus juga volume
+docker compose down          # hentikan dan hapus container
+docker compose down -v       # hapus juga seluruh volume data
 ```
 
 ### Mengubah jumlah data node
 
-Profil compose menyediakan konfigurasi 4, 8, dan 16 node:
+Profil Docker Compose menyediakan konfigurasi 4, 8, dan 16 data node, sedangkan konfigurasi 2 node dilakukan dengan menghentikan `datanode-3`:
 
 ```bash
-docker compose --env-file config/.env --profile n4 up -d     # 4 node
-docker compose --env-file config/.env --profile n8 up -d     # 8 node
-docker compose --env-file config/.env --profile n16 up -d    # 16 node
-docker compose --env-file config/.env stop datanode-3        # turun ke 2 node
+docker compose --profile n4 up -d      # 4 node
+docker compose --profile n8 up -d      # 8 node
+docker compose --profile n16 up -d     # 16 node
+docker compose stop datanode-3         # turun ke 2 node
 ```
 
-### Menjalankan Drovio di atas DFS-X
+### Menjalankan Drovio dan dashboard monitoring
 
-Dari akar proyek:
+Dari root repositori:
 
 ```bash
 npm install
@@ -131,96 +127,63 @@ npm run build
 npm run start
 ```
 
-Drovio berjalan di `http://127.0.0.1:48888`, dan dashboard DFS-X ada di
-`http://127.0.0.1:48888/dfsx`. Konfigurasi integrasi berada di `.env.local`
-pada akar proyek, dengan nilai bawaan `DFSX_MASTER_URL=http://127.0.0.1:9100`.
+- Aplikasi Drovio berjalan di `http://127.0.0.1:48888`.
+- Dashboard monitoring real-time ada di `http://127.0.0.1:48888/dfsx`.
+- Status klaster dapat dibaca melalui Application Programming Interface (API) `GET http://127.0.0.1:48888/api/dfsx/status`.
+- Konfigurasi integrasi berada di `.env.local` pada root proyek (bawaan `DFSX_MASTER_URL=http://127.0.0.1:9100`).
 
 ---
 
 ## 3. Konfigurasi
 
-Seluruh nilai yang dapat berubah diatur lewat `config/.env`, tanpa
-menyentuh kode layanan. Berkas `config/.env.example` memuat nilai awal
-beserta penjelasannya.
+Seluruh parameter operasional berasal dari `dfs-x/config/.env.example` dan `dfs-x/docker-compose.yml` sehingga dapat diatur tanpa menyentuh kode layanan. Hasil uji terverifikasi pada Bagian 7 memakai nilai berikut:
 
 | Variabel | Nilai awal | Keterangan |
-| --- | --- | --- |
-| `CHUNK_SIZE_MB` | 4 | Ukuran potongan berkas. Cukup besar untuk menekan jumlah permintaan HTTP per berkas 50 MB, cukup kecil agar sebaran chunk tetap merata |
-| `REPLICATION_FACTOR` | 2 | Jumlah salinan setiap chunk. Nilai 2 memenuhi syarat toleransi 1 node mati |
-| `MIN_REPLICAS` | 2 | Replika minimum yang harus tertulis sebelum penulisan diakui |
-| `HEARTBEAT_INTERVAL_SECONDS` | 5 | Jeda heartbeat data node ke master |
-| `NODE_DEAD_THRESHOLD_SECONDS` | 15 | Ambang node dinyatakan mati, yaitu tiga kali jeda heartbeat |
-| `HEAL_INTERVAL_SECONDS` | 5 | Jeda antar siklus self-healing |
-| `ADAPTIVE_REPLICATION` | 1 | Penempatan replika mempertimbangkan kapasitas dan kesehatan node |
-| `CAPACITY_WARN_RATIO` | 0.85 | Rasio pemakaian yang membuat node dianggap hampir penuh |
-| `NODE_CAPACITY_MB` | 8192 | Kapasitas logis per data node |
-| `MASTER_IO_WORKERS` | 8 | Pekerja paralel master saat menyebar dan merakit chunk |
-| `CHUNK_READ_TIMEOUT_SECONDS` | 10 | Batas waktu membaca satu chunk dari satu replika |
+| --- | ---: | --- |
+| `CHUNK_SIZE_MB` | `4` | Ukuran potongan berkas dalam MB |
+| `REPLICATION_FACTOR` | `2` | Jumlah salinan setiap chunk unik (tahan 1 node mati) |
+| `MIN_REPLICAS` | `2` | Replika minimum yang wajib tertulis sebelum penulisan diakui |
+| `HEARTBEAT_INTERVAL_SECONDS` | `5` | Jeda pengiriman heartbeat data node ke master (detik) |
+| `NODE_DEAD_THRESHOLD_SECONDS` | `15` | Ambang jeda heartbeat sebelum node ditandai mati (detik) |
+| `HEAL_INTERVAL_SECONDS` | `5` | Jeda antar siklus pemeriksaan self-healing di master (detik) |
+| `ADAPTIVE_REPLICATION` | `1` | Mode penempatan replika adaptif berbasis kapasitas dan kesehatan node |
+| `CAPACITY_WARN_RATIO` | `0.85` | Rasio pemakaian kapasitas yang menandai node hampir penuh (85%) |
+| `NODE_CAPACITY_MB` | `8192` | Kapasitas logis per data node dalam MB (8 GB) |
+| `MASTER_IO_WORKERS` | `8` | Jumlah pekerja paralel master saat menyebar dan merakit chunk |
+| `CHUNK_READ_TIMEOUT_SECONDS` | `10` | Batas waktu baca satu chunk dari satu replika sebelum failover (detik) |
+| `MASTER_PUBLIC_PORT` | `9100` | Port publik master node yang dipetakan ke `127.0.0.1` |
 
-Konfigurasi aktif dapat diperiksa lewat `GET /config` pada master.
+Konfigurasi aktif dapat diperiksa melalui `GET /config` pada master.
 
 ---
 
-## 4. Cara enam kemampuan inti bekerja
+## 4. Cara kerja enam fitur utama
 
-### 4.1 Pemotongan berkas dan distribusi chunk
+### 4.1 Pemotongan berkas (chunking) dan verifikasi hash
 
-Berkas dipecah menjadi chunk berukuran tetap 4 MB. Master mencatat urutan
-chunk beserta node penyimpannya, lalu saat dibaca chunk diambil dari data
-node dan dirakit sesuai urutan. Hash SHA-256 berkas hasil rakitan
-dibandingkan dengan hash berkas asal, dan ketidakcocokan diperlakukan
-sebagai kegagalan, bukan peringatan.
+Setiap berkas dipecah menjadi chunk berukuran tetap 4 MB. Master mencatat urutan chunk beserta lokasi node penyimpannya. Saat berkas diunduh, chunk diambil dari data node, dirakit sesuai urutan, lalu hash SHA-256 berkas hasil rakitan dicocokkan ulang dengan hash asal. Ketidakcocokan hash diperlakukan sebagai kegagalan baca.
 
 ### 4.2 Replikasi dan fault tolerance
 
-Setiap chunk disimpan di dua data node. Saat satu node mati, pembacaan
-beralih ke replika di node lain. Daftar replika diurutkan dari heartbeat
-terbaru, sehingga node yang baru berhenti tetapi belum ditandai mati tidak
-dicoba lebih dulu. Batas waktu baca per replika dibuat pendek agar
-pembacaan cepat berpindah ke replika berikutnya.
+Setiap chunk unik disimpan pada 2 data node berbeda (`REPLICATION_FACTOR = 2`). Ketika satu data node mati, pembacaan otomatis berpindah (failover) ke replika pada node sehat lain. Daftar replika diurutkan dari heartbeat terbaru dengan batas waktu baca 10 detik agar node yang baru mati tidak menghambat pembacaan.
 
-### 4.3 Deduplikasi konten
+### 4.3 Deduplikasi konten tingkat chunk
 
-Sebelum chunk disimpan, hash SHA-256-nya dihitung. Bila hash itu sudah ada
-dan masih memiliki replika aktif di node yang hidup, chunk fisik tidak
-ditulis lagi dan sistem hanya mencatat referensi baru. Syarat "masih
-memiliki replika aktif" penting: tanpa itu, deduplikasi bisa menunjuk ke
-chunk yang isinya sudah tidak ada di mana pun.
+Sebelum chunk disimpan, hash SHA-256 dihitung lebih dulu. Jika hash sudah dikenal dan masih memiliki replika aktif di node hidup, chunk fisik tidak ditulis ulang dan master hanya menambah hitungan referensi. Pemeriksaan keberadaan replika aktif mencegah deduplikasi menunjuk ke chunk yang salinan fisiknya sudah hilang.
 
-### 4.4 Consistency control dan versioning
+### 4.4 Consistency control dan versioning linear
 
-Penulisan hanya diakui setelah replika minimum setiap chunk terpenuhi.
-Pada jalur dua tahap, master memverifikasi ulang keadaan replika saat
-commit, bukan mempercayai laporan klien, dan menolak dengan HTTP 409 bila
-masih ada chunk di bawah replika minimum. Nomor versi diberikan master
-dalam satu transaksi terkunci, sehingga urutan versi tetap teratur.
+Penulisan hanya disahkan bila jumlah replika minimum (`MIN_REPLICAS = 2`) terpenuhi untuk seluruh chunk. Pada mode dua tahap, master memverifikasi ulang keadaan replika saat commit dan menolak dengan kode HTTP `409` jika masih ada chunk di bawah batas minimum. Nomor versi diberikan dalam transaksi terkunci sehingga urutan versi tetap rapi.
 
-Versioning bekerja di tingkat berkas. Berkas bernama sama yang disimpan
-ulang menjadi versi baru dengan penomoran v1, v2, v3, bukan menimpa versi
-lama. Rollback hanya mengganti penunjuk versi aktif, jadi biayanya tetap
-dan tindakannya dapat dibalik.
+Versioning berlaku di tingkat berkas secara linear (`v1`, `v2`, `v3`) tanpa menimpa versi sebelumnya. Rollback hanya mengganti penunjuk versi aktif pada metadata sehingga berjalan instan dan dapat dibalik kembali kapan saja.
 
 ### 4.5 Replikasi adaptif
 
-Node tujuan replika diurutkan dari yang paling lega dan paling sehat,
-memakai rasio pemakaian kapasitas agar node berkapasitas berbeda tetap
-dibandingkan secara adil. Pilihan penempatan dicatat sebagai beban
-sementara, sehingga chunk berikutnya dalam unggahan yang sama diarahkan ke
-node lain. Tanpa catatan beban ini, seluruh chunk satu berkas akan
-menumpuk di node yang sama karena skor kapasitas baru berubah setelah
-heartbeat berikutnya masuk.
+Master mengurutkan kandidat data node dari yang paling sehat dan paling rendah rasio pemakaian kapasitasnya, serta menghindari node yang melewati ambang penuh `85%` kecuali tidak ada pilihan lain. Beban penempatan yang baru dipilih dicatat sebagai beban sementara hingga heartbeat berikutnya tiba, sehingga seluruh chunk satu berkas tidak menumpuk di satu node.
 
-Saat memulihkan replika, chunk dengan salinan paling sedikit dikerjakan
-lebih dulu.
+### 4.6 Self-healing dan monitoring real-time
 
-### 4.6 Self-healing dan monitoring
-
-Master menilai node mati dari jeda heartbeat terakhir, bukan dari
-percobaan koneksi, agar waktu deteksi dapat dijelaskan langsung dengan
-ambang yang dikonfigurasi. Setelah node ditandai mati, siklus self-healing
-membuat replika pengganti di node yang masih hidup sampai faktor replikasi
-pulih. Seluruh prosesnya tercatat di log aktivitas dan tampil di dashboard
-tanpa perlu dimuat ulang manual.
+Master menandai node mati berdasarkan jeda heartbeat terakhir (ambang 15 detik). Saat node dinyatakan mati, siklus self-healing berjalan setiap 5 detik dan memulihkan chunk dengan jumlah salinan paling sedikit lebih dulu hingga kembali memenuhi faktor replikasi. Seluruh status node, grafik distribusi, tren sesi, efisiensi deduplikasi, peta replika chunk, browser versi, dan log aktivitas dipantau secara langsung di dashboard `/dfsx`.
 
 ---
 
@@ -248,7 +211,7 @@ tanpa perlu dimuat ulang manual.
 | Pemulihan manual | `POST /maintenance/heal` | Jalankan satu siklus self-healing segera |
 | Bersihkan metadata | `POST /maintenance/reset` | Hapus seluruh berkas agar pengujian mulai dari nol |
 
-### Data node (port 9101, dipetakan ke 9101 sampai 9103 di host)
+### Data node (port 9101, dipetakan ke 9101 dan seterusnya di host)
 
 | Fungsi | Method dan path | Keterangan |
 | --- | --- | --- |
@@ -269,182 +232,103 @@ tanpa perlu dimuat ulang manual.
 | Rollback versi | `POST /api/dfsx/files/{fileId}/versions` |
 | Unduh berkas | `GET /api/dfsx/files/{fileId}/content?versi={n}` |
 
-Ketiga endpoint unduh Drovio yang sudah ada, yaitu `/api/jobs/{id}/file`,
-`/api/convert/{id}/file`, dan `/api/compress/{id}/file`, mengambil berkas
-dari DFS-X lebih dulu dan menyertakan header `X-Sumber-Berkas: dfs-x`.
-Berkas di area kerja lokal hanya dipakai sebagai cadangan bila DFS-X belum
-menyimpan berkas itu atau sedang tidak dapat dihubungi.
+Ketiga endpoint unduh Drovio (`/api/jobs/{id}/file`, `/api/convert/{id}/file`, dan `/api/compress/{id}/file`) mengambil berkas dari DFS-X terlebih dahulu dengan header `X-Sumber-Berkas: dfs-x` dan `X-DFSX-Versi`. Berkas di area kerja lokal hanya menjadi cadangan bila berkas belum masuk DFS-X atau klaster sedang tidak dapat dihubungi.
 
 ---
 
 ## 6. Menjalankan pengujian
 
-Seluruh pengujian memakai berkas dummy lokal berukuran terkontrol. Berkas
-video hasil Drovio hanya dipakai untuk demo aplikasi, bukan untuk angka
-pengujian.
+Pengujian performa memakai berkas dummy lokal berukuran 50 MB dengan isi acak dan unik agar tidak terdeduplikasi saat mengukur throughput.
 
-Siapkan variabel lingkungan lebih dulu. Di WSL dengan Docker Desktop,
-`DOCKER_BIN` perlu diarahkan ke `docker.exe`:
+### Membuat 100 berkas dummy 50 MB
 
 ```bash
-cd dfs-x/tests
-export MASTER_URL=http://127.0.0.1:9100
-export DUMMY_DIR=$HOME/dfsx-dummy
-export DOCKER_BIN=docker.exe        # hanya di WSL
+python dfs-x/tests/make_dummy_files.py --jumlah 100 --ukuran-mb 50 --bersihkan
 ```
 
-### Membuat berkas dummy
+### Skrip pengujian resmi
 
 ```bash
-python3 make_dummy_files.py --jumlah 100 --ukuran-mb 50 --bersihkan
+# 1. Uji upload dan download massal, speedup, efisiensi, dan latensi
+python dfs-x/tests/test_upload_download.py --jumlah 100 --paralel 4
+
+# 2. Uji skalabilitas pada konfigurasi 2, 4, 8, dan 16 node
+python dfs-x/tests/test_scalability.py --jumlah 100 --paralel 4 --node-list 2,4,8,16
+
+# 3. Uji fault tolerance dan self-healing dengan mematikan datanode-2
+python dfs-x/tests/test_fault_tolerance.py --jumlah 20 --node dfsx-datanode-2
+
+# 4. Uji deduplikasi konten dan versioning linear dengan rollback
+python dfs-x/tests/test_dedup_versioning.py --ukuran-mb 16 --ulangi 3
+
+# 5. Membuat 5 grafik Scalable Vector Graphics (SVG) dari data hasil uji
+python dfs-x/tests/make_charts.py
 ```
 
-Isi berkas dibuat acak dan unik per berkas, sehingga tidak terdeduplikasi
-dan angka throughput mencerminkan pemindahan data yang sebenarnya.
-
-### Upload dan download massal, speedup, efisiensi, latency
-
-```bash
-python3 test_upload_download.py --jumlah 100 --paralel 4
-python3 test_upload_download.py --jumlah 100 --paralel 4 --lewati-speedup
-```
-
-### Fault tolerance dan self-healing
-
-```bash
-python3 test_fault_tolerance.py --jumlah 10 --node dfsx-datanode-2
-```
-
-Skrip mematikan satu data node di tengah pengujian, melanjutkan download,
-lalu mencatat waktu deteksi dan waktu pemulihan replikasi.
-
-### Deduplikasi dan versioning
-
-```bash
-python3 test_dedup_versioning.py --ukuran-mb 16 --ulangi 3
-```
-
-### Skalabilitas 2, 4, 8, dan 16 node
-
-```bash
-python3 test_scalability.py --jumlah 10 --paralel 4 --node-list 2,4,8,16
-```
-
-### Grafik hasil pengujian
-
-```bash
-python3 make_charts.py
-```
-
-Grafik ditulis sebagai SVG memakai pustaka standar Python, tanpa
-matplotlib, sehingga pengujian tidak memerlukan pemasangan paket tambahan.
-
-Berkas hasil tersimpan di `tests/results/`: data mentah JSON dan CSV di
-`raw/`, grafik di `charts/`, dan tangkapan layar dashboard di
-`screenshots/`.
+Catatan penting: `test_scalability.py` sudah dilengkapi batas waktu 120 detik untuk perintah `docker stop` dan `docker start`. Berkas hasil tersimpan di `dfs-x/tests/results/raw/` dalam format JavaScript Object Notation (JSON) dan Comma-Separated Values (CSV), sedangkan 5 grafik SVG berada di `dfs-x/tests/results/charts/`.
 
 ### Dua mode klien pengujian
 
-Mode yang dipakai selalu dicatat di berkas hasil agar angka tidak salah
-ditafsirkan.
-
 | Mode | Cara kerja | Kapan dipakai |
 | --- | --- | --- |
-| `ringkas` | Klien mengirim berkas utuh ke master, master memotong dan menyebarkan chunk | Dapat dijalankan dari host. Jalur ini yang dipakai integrasi Drovio |
-| `dua_tahap` | Klien memotong berkas dan mengunggah chunk langsung ke data node secara paralel | Mengukur paralelisme penyimpanan yang sebenarnya, hanya bisa dari dalam jaringan Docker karena alamat data node adalah nama container |
-
-Mode dipilih otomatis berdasarkan keterjangkauan alamat data node, dan
-dapat dipaksa dengan `--mode ringkas` atau `--mode dua_tahap`.
+| `ringkas` | Klien mengirim berkas utuh ke master, lalu master memotong dan menyebarkan chunk | Dapat dijalankan langsung dari host; jalur ini yang dipakai integrasi Drovio |
+| `dua_tahap` | Klien memotong berkas dan mengunggah chunk langsung ke data node secara paralel | Mengukur paralelisme penyimpanan langsung dari dalam jaringan Docker |
 
 ---
 
-## 7. Hasil yang sudah diverifikasi
+## 7. Hasil pengujian resmi terverifikasi
 
-Angka berikut berasal dari pengujian nyata di laptop penyusun pada
-19 November 2026, dengan konfigurasi 1 master dan 3 data node, chunk 4 MB,
-faktor replikasi 2, dan mode klien `ringkas`.
+Seluruh angka berikut diverifikasi dari berkas hasil uji di `dfs-x/tests/results/raw/` pada laptop uji (ASUS VivoBook M1403QA, AMD Ryzen 5 5600H, RAM 16 GB, Windows 11, Docker Desktop, chunk 4 MB, `REPLICATION_FACTOR = 2`, `MIN_REPLICAS = 2`, mode klien `ringkas`). Satuan kecepatan adalah Megabyte per detik (MB/s); $S$ adalah speedup dan $E$ adalah efisiensi.
 
-Pengujian ini memakai berkas dummy berukuran 8 MB sebagai uji fungsi,
-bukan angka final untuk laporan. Pengujian resmi Bab 11 PRD, yaitu
-100 berkas berukuran 50 MB dan skalabilitas sampai 16 node, dijalankan
-pada tahap pengujian penuh.
+### 7.1 Uji massal (100 berkas x 50 MB, 3 node)
 
-### Inti DFS-X
-
-| Pengujian | Hasil |
+| Aspek | Hasil |
 | --- | --- |
-| Chunking dan rakit ulang | Berkas 20 MB menjadi 5 chunk, hash SHA-256 hasil rakitan cocok |
-| Sebaran replika | datanode-1 3 chunk, datanode-2 2 chunk, datanode-3 5 chunk |
-| Upload massal, 6 berkas | 6 dari 6 berhasil, 0,98 detik, 49,09 MB/s |
-| Download massal, 6 berkas | 6 dari 6 lolos verifikasi hash, 0,39 detik, 122,92 MB/s |
-| Speedup upload, paralel 3 | S 1,752, E 0,584 |
-| Speedup download, paralel 3 | S 1,658, E 0,553 |
+| Upload berhasil | 100 dari 100 berkas |
+| Waktu upload | 184,74 detik |
+| Kecepatan upload | 27,07 MB/s |
+| Latensi upload rata-rata | 7,35 detik |
+| Download berhasil | 100 dari 100 berkas, semua hash SHA-256 cocok |
+| Waktu download | 22,01 detik |
+| Kecepatan download | 227,18 MB/s |
+| Latensi download rata-rata | 0,79 detik |
 
-### Fault tolerance dan self-healing
+### 7.2 Uji skalabilitas (100 berkas, 2, 4, 8, dan 16 node)
 
-| Pengukuran | Hasil |
+| Jumlah node | Upload S | Upload E | Download S | Download E |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 1,831 | 0,915 | 2,467 | 1,234 |
+| 4 | 1,150 | 0,288 | 2,166 | 0,542 |
+| 8 | 1,568 | 0,196 | 2,135 | 0,267 |
+| 16 | 1,614 | 0,101 | 2,148 | 0,134 |
+
+Catatan analisis dan kejujuran data:
+
+- **Perbedaan baseline antar-run:** Baseline sekuensial pada run 2 (`307,72` detik untuk upload) berbeda dengan baseline pada run 3 (`340,89` detik untuk upload). Karena baseline berbeda, speedup antar-run tidak dapat dibandingkan secara langsung tanpa memperhatikan perbedaan tersebut.
+- **Efisiensi di atas 1 (efek cache):** Nilai efisiensi di atas 1 (yaitu `1,234` pada download 2 node dan `1,53` pada contoh speedup uji massal) disebabkan oleh efek cache sistem berkas pada tahap paralel terhadap baseline, bukan percepatan superlinear sejati.
+- **Bottleneck upload:** Upload menjadi titik leher botol utama karena master node berperan sebagai titik serialisasi tempat permintaan mengantre dan diproses satu jalur.
+- **Saturasi download:** Kecepatan download sudah jenuh di sekitar `282 MB/s` pada laptop uji, sehingga penambahan node dari 4 ke 8 dan 16 tidak menaikkan kecepatan download secara berarti.
+
+### 7.3 Uji fault tolerance dan self-healing (`datanode-2` dimatikan)
+
+| Aspek | Hasil |
 | --- | --- |
-| Download saat 1 data node mati | 6 dari 6 lolos verifikasi hash, 103,58 MB/s |
-| Waktu deteksi node mati | 14,47 detik sejak perintah mematikan container, dengan ambang 15 detik |
-| Chunk kehilangan salinan | 9 chunk |
-| Chunk dipulihkan otomatis | 9 chunk, 0 gagal |
-| Waktu replikasi pulih penuh | 20,51 detik sejak perintah mematikan container |
-| Download setelah pemulihan | 6 dari 6 lolos verifikasi hash |
+| Waktu deteksi node mati | 16,12 detik |
+| Ambang deteksi yang dikonfigurasi | 15 detik |
+| Chunk yang dipulihkan otomatis | 175 chunk |
+| Chunk yang gagal dipulihkan | 0 |
+| Waktu pemulihan penuh | 46,45 detik |
+| Download saat node mati | 20 dari 20 berkas, semua hash SHA-256 cocok |
 
-Catatan perbaikan yang dilakukan setelah pengujian pertama: pada
-percobaan awal, pembacaan saat satu node mati melambat ke 2,90 MB/s karena
-master masih mencoba node yang belum ditandai mati dan menunggu batas
-waktu 120 detik. Setelah daftar replika diurutkan dari heartbeat terbaru
-dan batas waktu baca per replika diturunkan ke 10 detik, pembacaan dalam
-keadaan yang sama mencapai 103,58 MB/s.
+### 7.4 Deduplikasi dan versioning
 
-### Deduplikasi
+- **Deduplikasi:** Pada berkas campuran, 2 dari 4 chunk terdeduplikasi (chunk yang hash-nya sudah dikenal tidak ditulis ulang dan hanya referensinya yang ditambah). Pada unggahan berulang berkas identik, chunk fisik unik tetap disimpan sekali.
+- **Versioning dan rollback:** Penyimpanan ulang dengan nama yang sama membentuk versi linear `v1`, `v2`, dan `v3`. Unduhan tiap versi lolos verifikasi hash, dan rollback berhasil memindahkan penunjuk versi aktif kembali ke versi sebelumnya tanpa menghapus versi lain.
 
-| Pengukuran | Hasil |
-| --- | --- |
-| Berkas sama diunggah 3 kali, @16 MB | Unggahan 2 dan 3 mendeduplikasi seluruh 4 chunk |
-| Ruang fisik unik | 16 MB, tetap, walau ukuran logis 48 MB |
-| Ruang dihemat | 32 MB setelah unggahan ketiga |
-| Berkas berbeda, separuh isi sama | 2 dari 4 chunk terdeduplikasi |
-| Berkas yang isinya seluruhnya unik | 0 chunk terdeduplikasi, sesuai harapan |
-| Keutuhan berkas terdeduplikasi | Hash hasil rakitan cocok dengan berkas asal |
+### 7.5 Status integrasi aplikasi Drovio
 
-### Versioning
-
-| Pengukuran | Hasil |
-| --- | --- |
-| Simpan ulang nama sama | Menjadi v1, v2, v3, tanpa menimpa versi lama |
-| Unduh tiap versi | v1, v2, v3 semuanya lolos verifikasi hash |
-| Rollback ke v1 | Berhasil, unduhan tanpa nomor versi mengembalikan isi v1 |
-
-### Skalabilitas
-
-| Node | Upload detik | Download detik | Upload MB/s | Download MB/s | S upload | E upload | S download | E download |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 2 | 0,47 | 0,22 | 103,16 | 214,67 | 1,788 | 0,894 | 2,080 | 1,040 |
-| 4 | 0,43 | 0,24 | 112,05 | 202,79 | 1,942 | 0,485 | 1,964 | 0,491 |
-
-Efisiensi turun dari 0,894 ke 0,485 saat node bertambah dari 2 ke 4.
-Penyebabnya adalah ukuran data uji yang kecil, 48 MB total, sehingga
-waktu koordinasi master lebih besar porsinya dibanding waktu pemindahan
-data. Nilai E download 1,040 pada 2 node melebihi 1 karena pembacaan
-sebagian terlayani dari cache sistem berkas. Keduanya dilaporkan apa
-adanya, dan pengujian dengan 100 berkas berukuran 50 MB diperlukan untuk
-menilai skalabilitas secara layak.
-
-### Integrasi Drovio
-
-| Pengujian | Hasil |
-| --- | --- |
-| Kompresi gambar lewat Drovio | 56,54 KB menjadi 25,60 KB, hemat 54,7 persen |
-| Berkas hasil masuk DFS-X | file_id tercatat, 1 chunk, versi 1 |
-| Unduh hasil dari Drovio | HTTP 200 dengan header `X-Sumber-Berkas: dfs-x` dan `X-DFSX-Versi: 1` |
-
-Yang belum diuji ujung ke ujung: unduhan media dari tautan publik melalui
-yt-dlp dan konversi berkas, karena keduanya memerlukan jaringan ke
-platform sumber. Jalur kodenya sama dengan kompresi, yaitu memakai
-`arsipkanKeDfsx` pada titik pekerjaan selesai, tetapi belum dijalankan
-dengan tautan nyata.
+- Integrasi kompresi gambar lewat Drovio terverifikasi menyimpan hasil ke DFS-X dan melayani unduhan kembali dengan HTTP `200` serta header `X-Sumber-Berkas: dfs-x` dan `X-DFSX-Versi`.
+- Jalur konversi berkas dan pengunduh media memakai pintu pengarsipan yang sama (`arsipkanKeDfsx`), namun uji `yt-dlp` dari ujung ke ujung dengan tautan eksternal belum dilakukan.
 
 ---
 
@@ -452,14 +336,13 @@ dengan tautan nyata.
 
 | Gejala | Penyebab dan penanganan |
 | --- | --- |
-| `docker: command not found` di WSL | Integrasi WSL pada Docker Desktop tidak aktif. Pakai `docker.exe`, dan set `DOCKER_BIN=docker.exe` untuk skrip pengujian |
-| Container keluar dengan kode 137 | Kehabisan memori. Perintah seperti `npm run build` dapat memicunya di WSL berkapasitas kecil. Jalankan ulang dengan `docker compose up -d` dan hindari build berat saat 16 node berjalan |
-| `couldn't find env file: C:\mnt\c\...` | `docker.exe` tidak mengerti path WSL. Pakai path relatif untuk `--env-file`, misalnya `config/.env` |
-| Dashboard menampilkan "Master DFS-X tidak dapat dihubungi" | Container master belum berjalan. Periksa dengan `docker compose ps`, lalu `docker compose --env-file config/.env up -d` |
-| `POST /files` menjawab 503 | Jumlah data node hidup lebih sedikit dari `MIN_REPLICAS`. Hidupkan data node, atau turunkan `MIN_REPLICAS` secara sadar |
-| `commit` menjawab 409 | Consistency control menolak penulisan karena ada chunk di bawah replika minimum. Periksa kesehatan data node, lalu ulangi penulisan |
-| Seluruh chunk menumpuk di satu node | Pastikan `ADAPTIVE_REPLICATION=1`. Catatan beban sementara di master memerlukan heartbeat yang berjalan normal |
-| Uji skalabilitas melaporkan jumlah node lebih sedikit dari yang diminta | Container profil belum selesai naik atau node belum melewati ambang heartbeat. Hasil tetap dicatat sesuai jumlah node yang benar-benar hidup |
+| Perintah `docker stop` atau `docker start` menggantung di WSL | Docker melalui WSL terkadang tidak stabil. Jalankan perintah Docker yang sama dari PowerShell Windows secara native sebelum menyimpulkan container bermasalah |
+| `docker: command not found` di WSL | Pastikan memakai distro Ubuntu (`wsl -d Ubuntu`) dan gunakan `docker.exe` atau aktifkan integrasi WSL di Docker Desktop |
+| Ruang bebas drive C menipis setelah uji berulang | Berkas virtual disk `docker_data.vhdx` dapat membengkak karena siklus tulis-hapus chunk yang berulang. Matikan Docker Desktop sepenuhnya lalu lakukan `compact` melalui `diskpart` (jangan menghapus berkas `.vhdx`) |
+| Container keluar dengan kode 137 | Kehabisan memori. Hindari menjalankan `npm run build` bersamaan dengan 16 data node aktif, lalu nyalakan ulang stack dengan `docker compose up -d` |
+| Dashboard menampilkan "Master DFS-X tidak dapat dihubungi" | Container master belum menyala. Periksa dengan `docker ps`, lalu jalankan `cd dfs-x && docker compose up -d` |
+| `POST /files` menjawab `503` | Jumlah data node hidup kurang dari `MIN_REPLICAS`. Nyalakan data node yang mati |
+| `commit` menjawab `409` | Consistency control menolak commit karena ada chunk di bawah replika minimum. Periksa kesehatan data node lalu ulangi |
 
 ---
 
@@ -467,42 +350,54 @@ dengan tautan nyata.
 
 ```text
 dfs-x/
-  docker-compose.yml        1 master, 16 data node lewat profil n4, n8, n16
-  README.md                 dokumen ini
+  docker-compose.yml            1 master dan hingga 16 data node (profil n4, n8, n16)
+  pyrightconfig.json            konfigurasi pemeriksa tipe Python
+  README.md                     dokumen ini
   common/
-    dfsx_core.py            konfigurasi, hash, HTTP, pencatat log
-    http_mini.py            server dan perute HTTP berbasis pustaka standar
+    dfsx_core.py                konfigurasi, hash SHA-256, klien HTTP, pencatat log
+    http_mini.py                server dan perute HTTP berbasis pustaka standar
   master/
     Dockerfile
-    app.py                  penempatan chunk, consistency control, self-healing
-    metadata.py             skema dan kueri metadata SQLite
+    app.py                      penempatan chunk, consistency control, self-healing
+    metadata.py                 skema dan kueri metadata SQLite mode WAL
   datanode/
     Dockerfile
-    app.py                  simpan, baca, hapus, tarik chunk, dan heartbeat
+    app.py                      simpan, baca, hapus, tarik chunk, dan heartbeat
   config/
-    .env.example            konfigurasi awal beserta penjelasannya
+    .env.example                konfigurasi awal beserta penjelasannya
   tests/
-    lib_uji.py              klien pengujian dan penulis hasil
-    make_dummy_files.py     pembuat berkas dummy
-    test_upload_download.py upload, download, speedup, efisiensi, latency
-    test_fault_tolerance.py fault tolerance dan self-healing
-    test_dedup_versioning.py deduplikasi dan versioning
-    test_scalability.py     skalabilitas 2, 4, 8, 16 node
-    make_charts.py          pembuat grafik SVG
-    results/raw             data mentah JSON dan CSV
-    results/charts          grafik hasil pengujian
-    results/screenshots     tangkapan layar dashboard
+    lib_uji.py                  klien pengujian dan penulis hasil
+    make_dummy_files.py         pembuat 100 berkas dummy 50 MB
+    test_upload_download.py     uji upload dan download massal
+    test_fault_tolerance.py     uji fault tolerance dan self-healing
+    test_dedup_versioning.py    uji deduplikasi dan versioning
+    test_scalability.py         uji skalabilitas 2, 4, 8, dan 16 node (timeout 120 detik)
+    make_charts.py              pembuat 5 grafik SVG
+    results/raw/                data mentah JSON dan CSV hasil uji resmi
+    results/charts/             5 grafik SVG hasil pengujian
+    results/screenshots/        tangkapan layar dashboard
 ```
 
-Berkas di sisi Drovio:
+Integrasi pada sisi aplikasi Drovio:
 
 ```text
-src/lib/dfsx/
-  client.ts                 adapter HTTP ke master DFS-X
-  registry.ts               pemetaan hasil Drovio ke berkas DFS-X
-  archive.ts                pengarsipan berkas hasil ke DFS-X
-  format.ts                 tipe dan pembantu tampilan dashboard
-src/app/dfsx/page.tsx       halaman dashboard monitoring
-src/app/api/dfsx/           API status, daftar berkas, versi, dan unduhan
-src/components/dfsx/        panel node, statistik, peta replika, log, berkas
+src/
+  app/
+    dfsx/page.tsx               halaman dashboard monitoring real-time
+    api/dfsx/                   API status, daftar berkas, versi, rollback, dan unduhan
+  components/dfsx/
+    ClusterOverview.tsx         status klaster, 4 KPI utama, distribusi node, dan tren sesi
+    NodeStatusGrid.tsx          daftar dan filter kesehatan data node (kartu/tabel)
+    StorageStatsPanel.tsx       analisis ruang deduplikasi dan kesehatan self-healing
+    FileBrowserPanel.tsx        browser berkas, riwayat versi, unduh, dan rollback
+    ReplicaMapPanel.tsx         peta replika chunk SHA-256 dan filter deduplikasi
+    ActivityLogPanel.tsx        log aktivitas master dengan filter kategori
+  lib/dfsx/
+    client.ts                   adapter HTTP ke master DFS-X
+    registry.ts                 pemetaan hasil Drovio ke berkas DFS-X
+    archive.ts                  pintu tunggal pengarsipan hasil ke DFS-X
+    format.ts                   tipe TypeScript dan format tampilan dashboard
+    dfsx-core.mjs               logika murni bersama untuk dashboard dan unit test
+tests/
+  dfsx.test.mjs                 unit test sanitasi, format, chunking, dan deduplikasi
 ```
